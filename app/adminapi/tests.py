@@ -115,7 +115,7 @@ class QuickCreateTests(AdminApiTestBase):
 
     def payload(self, **over):
         data = {
-            "building": self.b.id, "floor": 2, "unit_number": "2B", "whole_rent": "20000",
+            "building": self.b.id, "floor": 2, "unit_number": "2B", "whole_rent": "20000", "flat_type": "HOSTEL",
             "rooms": [
                 {"room_number": "1", "whole_rent": "11000", "seats": [
                     {"seat_number": "A", "rent": "5000"}, {"seat_number": "B", "rent": "5000"}]},
@@ -130,6 +130,23 @@ class QuickCreateTests(AdminApiTestBase):
         self.assertEqual(res.status_code, 201, res.content)
         self.assertEqual((Unit.objects.count(), Room.objects.count(), Seat.objects.count()), (1, 2, 3))
         self.assertEqual(len(res.json()["rooms"]), 2)
+
+    def test_flat_type_rules(self):
+        url = BASE + "/flats/quick-create/"
+        whole = {"building": self.b.id, "unit_number": "W1", "flat_type": "WHOLE"}
+        self.assertEqual(self.c.post(url, whole, format="json").status_code, 400)  # no rent
+        self.assertEqual(
+            self.c.post(url, {**whole, "whole_rent": "9000"}, format="json").status_code, 201
+        )
+        rooms = {"building": self.b.id, "unit_number": "R1", "flat_type": "ROOMS",
+                 "rooms": [{"room_number": "1", "whole_rent": "6000",
+                            "seats": [{"seat_number": "A", "rent": "3000"}]}]}
+        self.assertEqual(self.c.post(url, rooms, format="json").status_code, 400)  # seats
+        rooms["rooms"][0].pop("seats")
+        self.assertEqual(self.c.post(url, rooms, format="json").status_code, 201)
+        self.assertEqual(
+            sorted(Unit.objects.values_list("flat_type", flat=True)), ["ROOMS", "WHOLE"]
+        )
 
     def test_atomic_on_failure(self):
         bad = self.payload(rooms=[

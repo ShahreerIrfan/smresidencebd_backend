@@ -25,6 +25,12 @@ class Status(models.TextChoices):
     MAINTENANCE = "MAINTENANCE", "Under maintenance"
 
 
+class FlatType(models.TextChoices):
+    HOSTEL = "HOSTEL", "Hostel (rented seat by seat)"
+    ROOMS = "ROOMS", "Rooms (rented room by room)"
+    WHOLE = "WHOLE", "Whole flat"
+
+
 class Furnishing(models.TextChoices):
     NONE = "NONE", "Unfurnished"
     SEMI = "SEMI", "Semi-furnished"
@@ -85,6 +91,9 @@ class Unit(models.Model):
     block = models.CharField(max_length=20, blank=True)
     floor = models.PositiveSmallIntegerField(default=0)
     unit_number = models.CharField(max_length=20)
+    flat_type = models.CharField(
+        max_length=6, choices=FlatType.choices, default=FlatType.ROOMS
+    )
     size_sqft = models.PositiveIntegerField(null=True, blank=True)
     bedrooms = models.PositiveSmallIntegerField(default=0)
     bathrooms = models.PositiveSmallIntegerField(default=0)

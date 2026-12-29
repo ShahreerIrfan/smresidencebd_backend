@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.db import transaction
 from rest_framework import serializers
 
-from app.properties.models import Amenity, Building, Photo, Room, Seat, Unit
+from app.properties.models import Amenity, Building, FlatType, Photo, Room, Seat, Unit
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 
@@ -42,7 +42,7 @@ class FlatSerializer(_WithAmenities):
     class Meta:
         model = Unit
         fields = [
-            "id", "building", "block", "floor", "unit_number", "size_sqft", "bedrooms",
+            "id", "building", "block", "floor", "unit_number", "flat_type", "size_sqft", "bedrooms",
             "bathrooms", "balconies", "furnishing", "whole_rent", "status", "amenities",
         ]
         # `block` is optional; spelled out because the (building, block, number)
@@ -131,6 +131,7 @@ class QuickFlatSerializer(serializers.Serializer):
     block = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
     floor = serializers.IntegerField(min_value=0, default=0)
     unit_number = serializers.CharField(max_length=20)
+    flat_type = serializers.ChoiceField(choices=FlatType.choices, default=FlatType.ROOMS)
     whole_rent = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
     )
@@ -143,6 +144,13 @@ class QuickFlatSerializer(serializers.Serializer):
             raise serializers.ValidationError(
                 {"unit_number": "This flat number already exists in the building."}
             )
+        if attrs["flat_type"] == FlatType.WHOLE:
+            if attrs.get("rooms"):
+                raise serializers.ValidationError({"rooms": "A whole flat has no rooms."})
+            if attrs.get("whole_rent") is None:
+                raise serializers.ValidationError({"whole_rent": "Give the flat rent."})
+        if attrs["flat_type"] == FlatType.ROOMS and any(r.get("seats") for r in attrs.get("rooms", [])):
+            raise serializers.ValidationError({"rooms": "Room-based flats have no seats."})
         numbers = [r["room_number"] for r in attrs.get("rooms", [])]
         if len(numbers) != len(set(numbers)):
             raise serializers.ValidationError({"rooms": "Room numbers must be different."})
@@ -153,6 +161,7 @@ class QuickFlatSerializer(serializers.Serializer):
         flat = Unit.objects.create(
             building=data["building"], block=data["block"], floor=data["floor"],
             unit_number=data["unit_number"], whole_rent=data.get("whole_rent"),
+            flat_type=data["flat_type"],
         )
         for r in data.get("rooms", []):
             room = Room.objects.create(
