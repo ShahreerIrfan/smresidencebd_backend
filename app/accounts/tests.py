@@ -12,7 +12,6 @@ def payload(**over):
         "email": "rahim@example.com",
         "password": "Str0ng-pass-123",
         "mobile": "01712345678",
-        "rental_preference": "SEAT",
         "document_type": "NID",
         "document_number": "1234567890",
         "permanent_address": "House 5, Road 3, Kalma",
@@ -42,7 +41,7 @@ class RegisterTests(TestCase):
         self.assertEqual(user.role, User.Role.CUSTOMER)
         self.assertEqual(user.mobile, "+8801712345678")
         p = user.customer_profile
-        self.assertEqual(p.rental_preference, "SEAT")
+        self.assertEqual(p.rental_preference, "")
         self.assertEqual(p.occupation_type, "STUDENT")
         # "same as permanent" copies the whole address.
         self.assertEqual(p.current_district, "Rangpur")

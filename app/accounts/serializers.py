@@ -75,7 +75,7 @@ class RegisterSerializer(serializers.Serializer):
     privacy_version = serializers.CharField(max_length=20, default="1.0")
 
     rental_preference = serializers.ChoiceField(
-        choices=CustomerProfile.RentalPreference.choices
+        choices=CustomerProfile.RentalPreference.choices, required=False, default=""
     )
     document_type = serializers.ChoiceField(
         choices=CustomerProfile.DocumentType.choices

@@ -64,7 +64,7 @@ class CustomerProfile(models.Model):
     )
 
     rental_preference = models.CharField(
-        max_length=10, choices=RentalPreference.choices
+        max_length=10, choices=RentalPreference.choices, blank=True, default=""
     )
     document_type = models.CharField(max_length=10, choices=DocumentType.choices)
     document_number = models.CharField(max_length=50)
