@@ -19,21 +19,23 @@ def normalize_mobile(raw: str) -> str:
 
 
 class UserManager(BaseUserManager):
-    def _create_user(self, mobile, password=None, **extra):
-        if not mobile:
-            raise ValueError("A mobile number is required.")
-        mobile = normalize_mobile(mobile)
-        user = self.model(mobile=mobile, **extra)
+    def _create_user(self, email, password=None, **extra):
+        if not email:
+            raise ValueError("An email address is required.")
+        email = self.normalize_email(email.strip()).lower()
+        if extra.get("mobile"):
+            extra["mobile"] = normalize_mobile(extra["mobile"])
+        user = self.model(email=email, **extra)
         user.set_password(password)
         user.save(using=self._db)
         return user
 
-    def create_user(self, mobile, password=None, **extra):
+    def create_user(self, email, password=None, **extra):
         extra.setdefault("is_staff", False)
         extra.setdefault("is_superuser", False)
-        return self._create_user(mobile, password, **extra)
+        return self._create_user(email, password, **extra)
 
-    def create_superuser(self, mobile, password=None, **extra):
+    def create_superuser(self, email, password=None, **extra):
         extra.setdefault("is_staff", True)
         extra.setdefault("is_superuser", True)
         extra.setdefault("role", "ADMIN")
@@ -41,4 +43,4 @@ class UserManager(BaseUserManager):
             raise ValueError("Superuser must have is_staff=True.")
         if extra.get("is_superuser") is not True:
             raise ValueError("Superuser must have is_superuser=True.")
-        return self._create_user(mobile, password, **extra)
+        return self._create_user(email, password, **extra)

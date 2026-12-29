@@ -91,7 +91,7 @@ PRIVATE_STORAGE_ROOT = env(
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 AUTHENTICATION_BACKENDS = [
-    "app.accounts.backends.MobileBackend",
+    "app.accounts.backends.EmailBackend",
 ]
 
 # --- DRF ---

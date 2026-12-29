@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import serializers
@@ -38,9 +39,9 @@ class CustomerProfileSerializer(serializers.ModelSerializer):
 
 class RegisterSerializer(serializers.Serializer):
     full_name = serializers.CharField(max_length=255)
-    mobile = serializers.CharField(max_length=15)
+    email = serializers.EmailField()
     password = serializers.CharField(write_only=True, min_length=8)
-    email = serializers.EmailField(required=False, allow_blank=True, default="")
+    mobile = serializers.CharField(max_length=15, required=False, allow_blank=True, default="")
 
     accept_terms = serializers.BooleanField()
     accept_privacy = serializers.BooleanField()
@@ -65,7 +66,19 @@ class RegisterSerializer(serializers.Serializer):
     emergency_contact_relationship = serializers.CharField(max_length=100)
     emergency_contact_mobile = serializers.CharField(max_length=15)
 
+    def validate_email(self, value):
+        email = value.strip().lower()
+        if User.objects.filter(email=email).exists():
+            raise serializers.ValidationError("A user with this email already exists.")
+        return email
+
+    def validate_password(self, value):
+        validate_password(value)
+        return value
+
     def validate_mobile(self, value):
+        if not value:
+            return ""
         try:
             canonical = normalize_mobile(value)
         except ValueError:
@@ -96,10 +109,10 @@ class RegisterSerializer(serializers.Serializer):
     def create(self, validated_data):
         now = timezone.now()
         user = User.objects.create_user(
-            mobile=validated_data["mobile"],
+            email=validated_data["email"],
             password=validated_data["password"],
             full_name=validated_data["full_name"],
-            email=validated_data.get("email", ""),
+            mobile=validated_data.get("mobile", ""),
             role=User.Role.CUSTOMER,
         )
         current_addr = validated_data.get("current_address", "")
@@ -133,9 +146,9 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = [
             "id",
-            "mobile",
-            "full_name",
             "email",
+            "full_name",
+            "mobile",
             "role",
             "is_active",
             "date_joined",

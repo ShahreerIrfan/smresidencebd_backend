@@ -10,9 +10,9 @@ class User(AbstractBaseUser, PermissionsMixin):
         ADMIN = "ADMIN", "Admin"
         CUSTOMER = "CUSTOMER", "Customer"
 
-    mobile = models.CharField(max_length=15, unique=True)
+    email = models.EmailField(unique=True)
     full_name = models.CharField(max_length=255, blank=True)
-    email = models.EmailField(blank=True)
+    mobile = models.CharField(max_length=15, unique=True, null=True, blank=True)
     role = models.CharField(max_length=10, choices=Role.choices, default=Role.CUSTOMER)
 
     is_active = models.BooleanField(default=True)
@@ -23,15 +23,20 @@ class User(AbstractBaseUser, PermissionsMixin):
 
     objects = UserManager()
 
-    USERNAME_FIELD = "mobile"
+    USERNAME_FIELD = "email"
     REQUIRED_FIELDS = []
 
     class Meta:
         verbose_name = "user"
         verbose_name_plural = "users"
 
+    def save(self, *args, **kwargs):
+        self.email = self.email.strip().lower()
+        self.mobile = self.mobile or None
+        super().save(*args, **kwargs)
+
     def __str__(self):
-        return f"{self.full_name or self.mobile}"
+        return self.full_name or self.email
 
 
 class CustomerProfile(models.Model):

@@ -65,20 +65,16 @@ class LoginView(APIView):
     def post(self, request):
         from django.contrib.auth import authenticate
 
-        mobile = request.data.get("mobile", "")
+        email = request.data.get("email", "")
         password = request.data.get("password", "")
 
-        from .managers import normalize_mobile
-
-        try:
-            mobile = normalize_mobile(mobile)
-        except ValueError:
+        if not isinstance(email, str) or not isinstance(password, str):
             return Response(
                 {"detail": "Invalid credentials."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
 
-        user = authenticate(request, mobile=mobile, password=password)
+        user = authenticate(request, email=email, password=password)
         if user is None or not user.is_active:
             return Response(
                 {"detail": "Invalid credentials."},

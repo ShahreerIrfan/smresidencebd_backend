@@ -6,14 +6,14 @@ from .models import CustomerProfile, User
 
 @admin.register(User)
 class UserAdmin(BaseUserAdmin):
-    list_display = ("mobile", "full_name", "role", "is_staff", "is_active")
+    list_display = ("email", "full_name", "role", "is_staff", "is_active")
     list_filter = ("role", "is_staff", "is_active")
-    search_fields = ("mobile", "full_name", "email")
+    search_fields = ("email", "full_name", "mobile")
     ordering = ("-date_joined",)
 
     fieldsets = (
-        (None, {"fields": ("mobile", "password")}),
-        ("Personal info", {"fields": ("full_name", "email")}),
+        (None, {"fields": ("email", "password")}),
+        ("Personal info", {"fields": ("full_name", "mobile")}),
         ("Role", {"fields": ("role",)}),
         (
             "Permissions",
@@ -25,7 +25,7 @@ class UserAdmin(BaseUserAdmin):
             None,
             {
                 "classes": ("wide",),
-                "fields": ("mobile", "password1", "password2", "role"),
+                "fields": ("email", "password1", "password2", "role"),
             },
         ),
     )
@@ -35,5 +35,5 @@ class UserAdmin(BaseUserAdmin):
 class CustomerProfileAdmin(admin.ModelAdmin):
     list_display = ("user", "rental_preference", "document_type", "created_at")
     list_filter = ("rental_preference", "document_type")
-    search_fields = ("user__mobile", "user__full_name")
+    search_fields = ("user__email", "user__full_name")
     raw_id_fields = ("user",)
