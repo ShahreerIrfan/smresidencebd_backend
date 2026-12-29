@@ -30,9 +30,13 @@ def _set_refresh_cookie(response, token):
 
 
 def _delete_refresh_cookie(response):
-    kwargs = _refresh_cookie_kwargs()
-    kwargs.pop("max_age", None)
-    response.delete_cookie(**kwargs)
+    secure = not getattr(settings, "DEBUG", True)
+    response.delete_cookie(
+        REFRESH_COOKIE,
+        path="/api/v1/auth/",
+        samesite="Lax",
+        domain=None,
+    )
 
 
 class RegisterView(APIView):
@@ -112,24 +116,22 @@ class RefreshView(APIView):
             _delete_refresh_cookie(response)
             return response
 
-        data = {"access": str(refresh.access_token)}
-        response = Response(data)
-
-        refresh.blacklist()
-        new_refresh = RefreshToken.for_user(refresh.payload.get("user_id"))
         from django.contrib.auth import get_user_model
         User = get_user_model()
         try:
             user = User.objects.get(pk=refresh.payload.get("user_id"))
-            new_refresh = RefreshToken.for_user(user)
         except User.DoesNotExist:
-            _delete_refresh_cookie(response)
-            return Response(
+            response = Response(
                 {"detail": "User not found."},
                 status=status.HTTP_401_UNAUTHORIZED,
             )
+            _delete_refresh_cookie(response)
+            return response
 
-        data["access"] = str(new_refresh.access_token)
+        refresh.blacklist()
+        new_refresh = RefreshToken.for_user(user)
+
+        data = {"access": str(new_refresh.access_token)}
         response = Response(data)
         _set_refresh_cookie(response, new_refresh)
         return response

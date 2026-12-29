@@ -1,5 +1,3 @@
-import re
-
 from django.contrib.auth import get_user_model
 from django.db import transaction
 from django.utils import timezone
@@ -12,20 +10,6 @@ User = get_user_model()
 
 
 class CustomerProfileSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = CustomerProfile
-        fields = [
-            "rental_preference",
-            "document_type",
-            "permanent_address",
-            "current_address",
-            "same_as_permanent",
-            "occupation",
-            "emergency_contact_name",
-            "emergency_contact_relationship",
-            "emergency_contact_mobile",
-        ]
-
     document_number = serializers.CharField(write_only=True)
     document_number_masked = serializers.SerializerMethodField(read_only=True)
 

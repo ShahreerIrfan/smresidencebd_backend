@@ -1,1 +1,0 @@
-# smresidencebd_backend
