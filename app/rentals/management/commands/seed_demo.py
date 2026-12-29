@@ -6,7 +6,7 @@ from django.contrib.auth import get_user_model
 from django.core.management.base import BaseCommand, CommandError
 from django.utils import timezone
 
-from app.properties.models import Building, Room, Unit
+from app.properties.models import Building, Room, Seat, Unit
 from app.rentals.models import Notice, Payment, Tenancy
 from app.rentals.services import add_months, generate_charges
 
@@ -27,13 +27,13 @@ class Command(BaseCommand):
             building=building, block="বি", unit_number="২", defaults={"floor": 2}
         )
         room, _ = Room.objects.get_or_create(
-            unit=unit,
-            room_number="২০৮",
-            defaults={
-                "room_type": Room.RoomType.ROOM,
-                "capacity": 2,
-                "monthly_rent": Decimal("8000"),
-            },
+            unit=unit, room_number="২০৮", defaults={"whole_rent": Decimal("14000")}
+        )
+        seat, _ = Seat.objects.get_or_create(
+            room=room, seat_number="১", defaults={"rent": Decimal("8000")}
+        )
+        Seat.objects.get_or_create(
+            room=room, seat_number="২", defaults={"rent": Decimal("8000")}
         )
         user, created = User.objects.get_or_create(
             email="resident@example.com", defaults={"full_name": "ইরফান হোসেন"}
@@ -47,9 +47,9 @@ class Command(BaseCommand):
             resident=user,
             status=Tenancy.Status.ACTIVE,
             defaults={
-                "room": room,
+                "seat": seat,
                 "start_date": add_months(today.replace(day=1), -3),
-                "monthly_rent": room.monthly_rent,
+                "monthly_rent": seat.rent,
             },
         )
         for back in (3, 2, 1, 0):

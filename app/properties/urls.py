@@ -5,6 +5,6 @@ from . import views
 app_name = "properties"
 
 urlpatterns = [
-    path("", views.PublicRoomListView.as_view(), name="room-list"),
-    path("<int:pk>/", views.PublicRoomDetailView.as_view(), name="room-detail"),
+    path("", views.PublicOfferListView.as_view(), name="offer-list"),
+    path("<slug:kind>/<int:pk>/", views.PublicOfferDetailView.as_view(), name="offer-detail"),
 ]

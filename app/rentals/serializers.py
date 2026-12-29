@@ -1,6 +1,8 @@
 from rest_framework import serializers
 
-from app.properties.models import Room
+from app.properties import availability
+from app.properties.models import RentKind
+from app.properties.serializers import SLUG, photo_urls
 
 from .models import (
     Notice,
@@ -13,12 +15,14 @@ from .models import (
 
 
 class TenancySerializer(serializers.ModelSerializer):
-    room_number = serializers.CharField(source="room.room_number")
-    room_type = serializers.CharField(source="room.room_type")
-    block = serializers.CharField(source="room.unit.block")
-    floor = serializers.IntegerField(source="room.unit.floor")
-    building = serializers.CharField(source="room.unit.building.name")
-    capacity = serializers.IntegerField(source="room.capacity")
+    kind = serializers.SerializerMethodField()
+    label = serializers.SerializerMethodField()
+    building = serializers.CharField(source="unit.building.name")
+    block = serializers.CharField(source="unit.block")
+    floor = serializers.IntegerField(source="unit.floor")
+    flat_number = serializers.CharField(source="unit.unit_number")
+    room_number = serializers.SerializerMethodField()
+    seat_number = serializers.SerializerMethodField()
     shared_with = serializers.SerializerMethodField()
     cover_image = serializers.SerializerMethodField()
     images = serializers.SerializerMethodField()
@@ -27,12 +31,14 @@ class TenancySerializer(serializers.ModelSerializer):
         model = Tenancy
         fields = [
             "id",
+            "kind",
+            "label",
             "building",
             "block",
             "floor",
+            "flat_number",
             "room_number",
-            "room_type",
-            "capacity",
+            "seat_number",
             "shared_with",
             "monthly_rent",
             "security_deposit",
@@ -43,21 +49,33 @@ class TenancySerializer(serializers.ModelSerializer):
             "images",
         ]
 
-    def _url(self, image):
-        request = self.context.get("request")
-        url = image.image.url
-        return request.build_absolute_uri(url) if request else url
+    def get_kind(self, obj):
+        return SLUG[obj.kind]
+
+    def get_label(self, obj):
+        return str(obj.target)
+
+    def get_room_number(self, obj):
+        room = obj.room or (obj.seat.room if obj.seat_id else None)
+        return room.room_number if room else None
+
+    def get_seat_number(self, obj):
+        return obj.seat.seat_number if obj.seat_id else None
 
     def get_shared_with(self, obj):
-        """Total residents currently in the room (the design's "শেয়ার ২ জন")."""
-        return obj.room.tenancies.filter(status=Tenancy.Status.ACTIVE).count()
+        """Residents currently in the same room (the design's "শেয়ার ২ জন")."""
+        if obj.seat_id:
+            return Tenancy.objects.filter(
+                status=Tenancy.Status.ACTIVE, seat__room_id=obj.seat.room_id
+            ).count()
+        return 1
 
     def get_images(self, obj):
-        return [self._url(i) for i in obj.room.images.all()]
+        return photo_urls(obj.target, self.context.get("request"))
 
     def get_cover_image(self, obj):
-        first = obj.room.images.first()
-        return self._url(first) if first else None
+        urls = self.get_images(obj)
+        return urls[0] if urls else None
 
 
 class RentSummarySerializer(serializers.Serializer):
@@ -132,13 +150,17 @@ class ServiceRequestSerializer(serializers.ModelSerializer):
 
 
 class RentalApplicationSerializer(serializers.ModelSerializer):
+    room_type = serializers.ChoiceField(choices=RentKind.choices, required=False)
+
     class Meta:
         model = RentalApplication
         fields = [
             "id",
             "room_type",
             "building",
+            "flat",
             "room",
+            "seat",
             "desired_move_in",
             "message",
             "status",
@@ -155,7 +177,19 @@ class RentalApplicationSerializer(serializers.ModelSerializer):
             raise serializers.ValidationError(
                 "You already have an application under review."
             )
-        room = attrs.get("room")
-        if room and room.status != Room.Status.AVAILABLE:
-            raise serializers.ValidationError({"room": "This room is not available."})
+        targets = [attrs.get(k) for k in ("flat", "room", "seat") if attrs.get(k)]
+        if len(targets) > 1:
+            raise serializers.ValidationError("Choose only one of flat, room or seat.")
+        if targets:
+            target = targets[0]
+            if not availability.is_available(target):
+                raise serializers.ValidationError(
+                    "This place is not available for rent right now."
+                )
+            attrs["room_type"] = availability.kind_of(target)
+            attrs["building"] = availability.flat_of(target).building
+        elif not attrs.get("room_type"):
+            raise serializers.ValidationError(
+                {"room_type": "Choose what kind of place you want."}
+            )
         return attrs

@@ -2,6 +2,7 @@ from django.contrib import admin, messages
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
+from . import services
 from .models import (
     Notice,
     NoticeRead,
@@ -31,18 +32,22 @@ class RentChargeInline(admin.TabularInline):
 class TenancyAdmin(admin.ModelAdmin):
     list_display = (
         "resident",
-        "room",
+        "place",
         "monthly_rent",
         "due_day",
         "start_date",
         "end_date",
         "status",
     )
-    list_filter = ("status", "room__room_type", "room__unit__building")
-    search_fields = ("resident__email", "resident__full_name", "room__room_number")
-    raw_id_fields = ("resident", "room")
+    list_filter = ("status",)
+    search_fields = ("resident__email", "resident__full_name")
+    raw_id_fields = ("resident", "flat", "room", "seat")
     date_hierarchy = "start_date"
     inlines = [RentChargeInline]
+
+    @admin.display(description="Rented")
+    def place(self, obj):
+        return obj.target
 
     def get_changeform_initial_data(self, request):
         return {"status": Tenancy.Status.ACTIVE}
@@ -51,7 +56,7 @@ class TenancyAdmin(admin.ModelAdmin):
 @admin.register(RentCharge)
 class RentChargeAdmin(admin.ModelAdmin):
     list_display = ("tenancy", "period", "amount", "paid", "due_date", "state")
-    list_filter = ("period", "tenancy__room__unit__building")
+    list_filter = ("period",)
     search_fields = ("tenancy__resident__email", "tenancy__resident__full_name")
     raw_id_fields = ("tenancy",)
     date_hierarchy = "period"
@@ -120,10 +125,10 @@ class ServiceRequestAdmin(admin.ModelAdmin):
 
 @admin.register(Notice)
 class NoticeAdmin(admin.ModelAdmin):
-    list_display = ("title", "audience", "building", "room", "is_published", "published_at")
+    list_display = ("title", "audience", "building", "flat", "room", "is_published", "published_at")
     list_filter = ("audience", "is_published")
     search_fields = ("title", "body")
-    raw_id_fields = ("room",)
+    raw_id_fields = ("flat", "room")
     readonly_fields = ("created_by", "published_at")
 
     def save_model(self, request, obj, form, change):
@@ -140,42 +145,27 @@ class NoticeReadAdmin(admin.ModelAdmin):
 
 @admin.register(RentalApplication)
 class RentalApplicationAdmin(admin.ModelAdmin):
-    list_display = ("applicant", "room_type", "room", "status", "created_at")
+    list_display = ("applicant", "room_type", "place", "status", "created_at")
     list_filter = ("status", "room_type")
     search_fields = ("applicant__email", "applicant__full_name")
-    raw_id_fields = ("applicant", "room")
+    raw_id_fields = ("applicant", "flat", "room", "seat")
     readonly_fields = ("reviewed_by", "reviewed_at")
     actions = ["approve", "reject"]
 
-    @admin.action(description="Approve (creates an active tenancy for the chosen room)")
+    @admin.display(description="Asked for")
+    def place(self, obj):
+        return obj.target or "—"
+
+    @admin.action(description="Approve (creates an active tenancy for the chosen place)")
     def approve(self, request, queryset):
         for app in queryset.filter(status=RentalApplication.Status.SUBMITTED):
-            if not app.room_id:
-                self.message_user(
-                    request,
-                    f"{app.applicant}: choose a room before approving.",
-                    messages.ERROR,
-                )
-                continue
-            tenancy = Tenancy(
-                resident=app.applicant,
-                room=app.room,
-                start_date=app.desired_move_in or timezone.localdate(),
-                monthly_rent=app.room.monthly_rent,
-                status=Tenancy.Status.ACTIVE,
-            )
             try:
-                tenancy.full_clean()
-                tenancy.save()
+                services.approve_application(app, request.user)
             except ValidationError as exc:
                 self.message_user(
                     request, f"{app.applicant}: {'; '.join(exc.messages)}", messages.ERROR
                 )
                 continue
-            app.status = RentalApplication.Status.APPROVED
-            app.reviewed_by = request.user
-            app.reviewed_at = timezone.now()
-            app.save()
             self.message_user(request, f"{app.applicant}: approved.")
 
     @admin.action(description="Reject selected applications")

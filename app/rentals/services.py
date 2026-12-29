@@ -12,10 +12,15 @@ from django.db.models import DecimalField, Exists, OuterRef, Q, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 
+from django.core.exceptions import ValidationError
+
+from app.properties import availability
+
 from .models import (
     Notice,
     NoticeRead,
     Payment,
+    RentalApplication,
     RentCharge,
     Tenancy,
 )
@@ -46,7 +51,11 @@ def charges_with_paid(qs=None):
 
 def active_tenancy(user):
     return (
-        Tenancy.objects.select_related("room__unit__building")
+        Tenancy.objects.select_related(
+            "flat__building",
+            "room__unit__building",
+            "seat__room__unit__building",
+        )
         .filter(resident=user, status=Tenancy.Status.ACTIVE)
         .first()
     )
@@ -79,11 +88,12 @@ def notices_for(user):
     tenancy = active_tenancy(user)
     audience = Q(audience=Notice.Audience.ALL)
     if tenancy:
-        audience |= Q(
-            audience=Notice.Audience.BUILDING,
-            building=tenancy.room.unit.building_id,
-        )
-        audience |= Q(audience=Notice.Audience.ROOM, room=tenancy.room_id)
+        unit = tenancy.unit
+        audience |= Q(audience=Notice.Audience.BUILDING, building=unit.building_id)
+        audience |= Q(audience=Notice.Audience.FLAT, flat=unit.pk)
+        room_id = tenancy.room_id or (tenancy.seat.room_id if tenancy.seat_id else None)
+        if room_id:
+            audience |= Q(audience=Notice.Audience.ROOM, room=room_id)
     return (
         Notice.objects.filter(
             audience, is_published=True, published_at__lte=timezone.now()
@@ -158,3 +168,49 @@ def dashboard(user, request=None) -> dict:
         "notices": notices,
         "unread_notice_count": unread,
     }
+
+
+_TARGET_FIELD = {"SEAT": "seat", "ROOM": "room", "FULL_FLAT": "flat"}
+
+
+@transaction.atomic
+def create_tenancy(
+    resident, target, start_date=None, monthly_rent=None, security_deposit=0, due_day=5
+):
+    """Rent `target` to `resident`, safely against concurrent bookings.
+
+    The flat row is locked first, so two people can never get the same seat,
+    room or flat (or a part and the whole of the same flat) at the same time.
+    """
+    availability.lock_flat(target)
+    if not availability.is_available(target):
+        raise ValidationError("This place is not available for rent.")
+    tenancy = Tenancy(
+        resident=resident,
+        start_date=start_date or timezone.localdate(),
+        monthly_rent=monthly_rent or availability.rent_of(target),
+        security_deposit=security_deposit,
+        due_day=due_day,
+        status=Tenancy.Status.ACTIVE,
+        **{_TARGET_FIELD[availability.kind_of(target)]: target},
+    )
+    tenancy.full_clean()
+    tenancy.save()
+    return tenancy
+
+
+@transaction.atomic
+def approve_application(application, reviewer):
+    """Approve a submitted application: creates the tenancy for its place."""
+    if application.status != RentalApplication.Status.SUBMITTED:
+        raise ValidationError("Only submitted applications can be approved.")
+    target = application.target
+    if target is None:
+        raise ValidationError("Choose a flat, room or seat before approving.")
+    create_tenancy(
+        application.applicant, target, start_date=application.desired_move_in
+    )
+    application.status = RentalApplication.Status.APPROVED
+    application.reviewed_by = reviewer
+    application.reviewed_at = timezone.now()
+    application.save()

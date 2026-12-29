@@ -1,51 +1,91 @@
-from rest_framework import serializers
+"""Public representation of something that can be rented (a flat, room or seat)."""
 
-from .models import Room, RoomImage
+from . import availability
+from .models import Room, Seat
 
+SLUG = {"SEAT": "seat", "ROOM": "room", "FULL_FLAT": "flat"}
 
-class RoomImageSerializer(serializers.ModelSerializer):
-    class Meta:
-        model = RoomImage
-        fields = ["id", "image", "caption", "is_cover"]
-
-
-class RoomSerializer(serializers.ModelSerializer):
-    building = serializers.CharField(source="unit.building.name", read_only=True)
-    area = serializers.CharField(source="unit.building.area", read_only=True)
-    block = serializers.CharField(source="unit.block", read_only=True)
-    floor = serializers.IntegerField(source="unit.floor", read_only=True)
-    available_seats = serializers.IntegerField(read_only=True)
-    cover_image = serializers.SerializerMethodField()
-
-    class Meta:
-        model = Room
-        fields = [
-            "id",
-            "building",
-            "area",
-            "block",
-            "floor",
-            "room_number",
-            "room_type",
-            "capacity",
-            "available_seats",
-            "monthly_rent",
-            "description",
-            "cover_image",
-        ]
-
-    def get_cover_image(self, obj):
-        images = list(obj.images.all())
-        if not images:
-            return None
-        image = images[0]  # ordered: cover first
-        request = self.context.get("request")
-        url = image.image.url
-        return request.build_absolute_uri(url) if request else url
+PREFETCH = {
+    "SEAT": [
+        "room__photos", "room__unit__photos", "room__unit__building__photos",
+        "room__amenities", "room__unit__amenities", "room__unit__building__amenities",
+    ],
+    "ROOM": [
+        "photos", "unit__photos", "unit__building__photos",
+        "amenities", "unit__amenities", "unit__building__amenities",
+    ],
+    "FULL_FLAT": ["photos", "building__photos", "amenities", "building__amenities"],
+}
 
 
-class RoomDetailSerializer(RoomSerializer):
-    images = RoomImageSerializer(many=True, read_only=True)
+def _chain(target):
+    """(own object, parents...) from the target up to the building."""
+    if isinstance(target, Seat):
+        room = target.room
+        return [room, room.unit, room.unit.building]
+    if isinstance(target, Room):
+        return [target, target.unit, target.unit.building]
+    return [target, target.building]
 
-    class Meta(RoomSerializer.Meta):
-        fields = RoomSerializer.Meta.fields + ["images"]
+
+def _url(photo, request):
+    url = photo.image.url
+    return request.build_absolute_uri(url) if request else url
+
+
+def photo_urls(target, request=None):
+    """Own photos first, then the flat's, then the building's."""
+    out = []
+    for obj in _chain(target):
+        out += [_url(p, request) for p in obj.photos.all()]
+    return out
+
+
+def amenity_names(target):
+    seen = []
+    for obj in _chain(target):
+        for a in obj.amenities.all():
+            if a.name not in seen:
+                seen.append(a.name)
+    return seen
+
+
+def offer(target, request=None, detail=False):
+    kind = availability.kind_of(target)
+    flat = availability.flat_of(target)
+    building = flat.building
+    room = target if isinstance(target, Room) else getattr(target, "room", None)
+    photos = photo_urls(target, request)
+    data = {
+        "kind": SLUG[kind],
+        "id": target.pk,
+        "building": building.name,
+        "area": building.area,
+        "block": flat.block,
+        "floor": flat.floor,
+        "flat_number": flat.unit_number,
+        "room_number": room.room_number if room else None,
+        "seat_number": target.seat_number if isinstance(target, Seat) else None,
+        "rent": str(availability.rent_of(target)),
+        "cover_image": photos[0] if photos else None,
+    }
+    if detail:
+        data.update(
+            {
+                "address": building.address,
+                "landmark": building.landmark,
+                "map_lat": str(building.map_lat) if building.map_lat is not None else None,
+                "map_lng": str(building.map_lng) if building.map_lng is not None else None,
+                "size_sqft": room.size_sqft if room else flat.size_sqft,
+                "bedrooms": flat.bedrooms if kind == "FULL_FLAT" else None,
+                "bathrooms": flat.bathrooms if kind == "FULL_FLAT" else None,
+                "attached_bath": room.attached_bath if room else None,
+                "ac": room.ac if room else None,
+                "balcony": room.balcony if room else None,
+                "furnishing": (room or flat).furnishing,
+                "description": (room.description if room else "") or building.description,
+                "amenities": amenity_names(target),
+                "images": photos,
+            }
+        )
+    return data

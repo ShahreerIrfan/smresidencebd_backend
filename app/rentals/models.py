@@ -8,7 +8,8 @@ from django.db import models
 from django.db.models import Sum
 from django.utils import timezone
 
-from app.properties.models import Building, Room
+from app.properties import availability
+from app.properties.models import Building, RentKind, Room, Seat, Unit
 
 User = settings.AUTH_USER_MODEL
 MONEY = {"max_digits": 10, "decimal_places": 2}
@@ -23,10 +24,19 @@ class Tenancy(models.Model):
     resident = models.ForeignKey(
         User, on_delete=models.PROTECT, related_name="tenancies"
     )
-    room = models.ForeignKey(Room, on_delete=models.PROTECT, related_name="tenancies")
+    # Exactly one of flat / room / seat is set: what is being rented.
+    flat = models.ForeignKey(
+        Unit, on_delete=models.PROTECT, null=True, blank=True, related_name="tenancies"
+    )
+    room = models.ForeignKey(
+        Room, on_delete=models.PROTECT, null=True, blank=True, related_name="tenancies"
+    )
+    seat = models.ForeignKey(
+        Seat, on_delete=models.PROTECT, null=True, blank=True, related_name="tenancies"
+    )
     start_date = models.DateField()
     end_date = models.DateField(null=True, blank=True)
-    # Snapshot of the agreed rent: later changes to Room.monthly_rent must not
+    # Snapshot of the agreed rent: later changes to the place's rent must not
     # rewrite history.
     monthly_rent = models.DecimalField(
         validators=[MinValueValidator(Decimal("0.01"))], **MONEY
@@ -51,21 +61,45 @@ class Tenancy(models.Model):
                 fields=["resident"],
                 condition=models.Q(status="ACTIVE"),
                 name="one_active_tenancy_per_resident",
-            )
+            ),
+            models.CheckConstraint(
+                condition=(
+                    models.Q(flat__isnull=False, room__isnull=True, seat__isnull=True)
+                    | models.Q(flat__isnull=True, room__isnull=False, seat__isnull=True)
+                    | models.Q(flat__isnull=True, room__isnull=True, seat__isnull=False)
+                ),
+                name="tenancy_has_exactly_one_target",
+            ),
         ]
+
+    @property
+    def target(self):
+        return self.seat or self.room or self.flat
+
+    @property
+    def kind(self):
+        return availability.kind_of(self.target)
+
+    @property
+    def unit(self):
+        """The flat this tenancy sits in (the flat itself for a whole-flat rental)."""
+        return availability.flat_of(self.target)
+
+    @property
+    def building(self):
+        return self.unit.building
 
     def clean(self):
         if self.end_date and self.start_date and self.end_date < self.start_date:
             raise ValidationError({"end_date": "End date cannot be before start date."})
-        if self.status == self.Status.ACTIVE and self.room_id:
-            others = Tenancy.objects.filter(
-                room_id=self.room_id, status=self.Status.ACTIVE
-            ).exclude(pk=self.pk)
-            if others.count() >= self.room.capacity:
-                raise ValidationError("This room is already at full capacity.")
+        chosen = [x for x in (self.flat_id, self.room_id, self.seat_id) if x]
+        if len(chosen) != 1:
+            raise ValidationError("Choose exactly one of flat, room or seat.")
+        if self.status == self.Status.ACTIVE:
+            availability.ensure_free(self.target, exclude_tenancy_id=self.pk)
 
     def __str__(self):
-        return f"{self.resident} – {self.room}"
+        return f"{self.resident} – {self.target}"
 
 
 class RentCharge(models.Model):
@@ -213,6 +247,7 @@ class Notice(models.Model):
     class Audience(models.TextChoices):
         ALL = "ALL", "Everyone"
         BUILDING = "BUILDING", "One building"
+        FLAT = "FLAT", "One flat"
         ROOM = "ROOM", "One room"
 
     title = models.CharField(max_length=200)
@@ -222,6 +257,9 @@ class Notice(models.Model):
     )
     building = models.ForeignKey(
         Building, on_delete=models.CASCADE, null=True, blank=True, related_name="notices"
+    )
+    flat = models.ForeignKey(
+        Unit, on_delete=models.CASCADE, null=True, blank=True, related_name="notices"
     )
     room = models.ForeignKey(
         Room, on_delete=models.CASCADE, null=True, blank=True, related_name="notices"
@@ -240,6 +278,8 @@ class Notice(models.Model):
     def clean(self):
         if self.audience == self.Audience.BUILDING and not self.building_id:
             raise ValidationError({"building": "Choose a building for this audience."})
+        if self.audience == self.Audience.FLAT and not self.flat_id:
+            raise ValidationError({"flat": "Choose a flat for this audience."})
         if self.audience == self.Audience.ROOM and not self.room_id:
             raise ValidationError({"room": "Choose a room for this audience."})
 
@@ -277,12 +317,19 @@ class RentalApplication(models.Model):
     applicant = models.ForeignKey(
         User, on_delete=models.CASCADE, related_name="rental_applications"
     )
-    room_type = models.CharField(max_length=10, choices=Room.RoomType.choices)
+    room_type = models.CharField(max_length=10, choices=RentKind.choices)
     building = models.ForeignKey(
         Building, on_delete=models.SET_NULL, null=True, blank=True, related_name="+"
     )
+    # What was asked for: at most one of flat / room / seat (none = just a preference).
+    flat = models.ForeignKey(
+        Unit, on_delete=models.SET_NULL, null=True, blank=True, related_name="applications"
+    )
     room = models.ForeignKey(
         Room, on_delete=models.SET_NULL, null=True, blank=True, related_name="applications"
+    )
+    seat = models.ForeignKey(
+        Seat, on_delete=models.SET_NULL, null=True, blank=True, related_name="applications"
     )
     desired_move_in = models.DateField(null=True, blank=True)
     message = models.TextField(blank=True)
@@ -306,6 +353,10 @@ class RentalApplication(models.Model):
                 name="one_open_application_per_user",
             )
         ]
+
+    @property
+    def target(self):
+        return self.seat or self.room or self.flat
 
     def __str__(self):
         return f"Application by {self.applicant} ({self.get_status_display()})"

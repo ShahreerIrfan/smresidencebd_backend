@@ -8,7 +8,7 @@ from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
 
-from app.properties.models import Building, Room, Unit
+from app.properties.models import Building, Room, Seat, Unit
 
 from . import services
 from .models import Notice, Payment, RentalApplication, RentCharge, Tenancy
@@ -16,15 +16,13 @@ from .models import Notice, Payment, RentalApplication, RentCharge, Tenancy
 User = get_user_model()
 
 
-def make_room(capacity=2, rent="8000"):
+def make_room(rent="8000"):
     building = Building.objects.create(name="B1", address="Mohakhali")
     unit = Unit.objects.create(building=building, block="B", floor=2, unit_number="2")
     return Room.objects.create(
         unit=unit,
         room_number="208",
-        room_type="ROOM",
-        capacity=capacity,
-        monthly_rent=Decimal(rent),
+        whole_rent=Decimal(rent),
     )
 
 
@@ -81,29 +79,30 @@ class RentMathTests(TestCase):
         self.assertGreater(due, timezone.localdate() - timedelta(days=1))
         self.assertNotEqual(due.replace(day=1), charge.period)
 
-    def test_capacity_enforced(self):
-        Tenancy.objects.create(
+    def test_same_place_cannot_be_rented_twice(self):
+        again = Tenancy(
             resident=make_user("b@example.com"),
             room=self.room,
             start_date=date.today(),
             monthly_rent=Decimal("8000"),
         )
-        third = Tenancy(
+        with self.assertRaises(ValidationError):
+            again.full_clean()
+
+    def test_target_is_exactly_one(self):
+        none = Tenancy(
             resident=make_user("c@example.com"),
-            room=self.room,
             start_date=date.today(),
-            monthly_rent=Decimal("8000"),
+            monthly_rent=Decimal("1"),
         )
         with self.assertRaises(ValidationError):
-            third.full_clean()
+            none.full_clean()
 
     def test_one_active_tenancy_per_resident(self):
         other_room = Room.objects.create(
             unit=self.room.unit,
             room_number="209",
-            room_type="ROOM",
-            capacity=1,
-            monthly_rent=Decimal("5000"),
+            whole_rent=Decimal("5000"),
         )
         with self.assertRaises(IntegrityError), transaction.atomic():
             Tenancy.objects.create(
@@ -176,9 +175,7 @@ class ResidentApiTests(TestCase):
         other_room = Room.objects.create(
             unit=self.room.unit,
             room_number="300",
-            room_type="ROOM",
-            capacity=1,
-            monthly_rent=Decimal("1"),
+            whole_rent=Decimal("5000"),
         )
         mine = Notice.objects.create(
             title="mine", body="x", audience="ROOM", room=self.room, is_published=True
@@ -231,10 +228,11 @@ class ResidentApiTests(TestCase):
 
 
 class PublicPropertiesTests(TestCase):
-    def test_full_and_inactive_rooms_hidden(self):
-        room = make_room(capacity=1)
+    def test_rented_rooms_hidden(self):
+        room = make_room()
         client = APIClient()
-        self.assertEqual(len(client.get("/api/v1/properties/").json()), 1)
+        rooms = [o for o in client.get("/api/v1/properties/").json() if o["kind"] == "room"]
+        self.assertEqual(len(rooms), 1)
         Tenancy.objects.create(
             resident=make_user("z@example.com"),
             room=room,

@@ -1,46 +1,59 @@
-from django.db.models import Count, F, Q
-from rest_framework.generics import ListAPIView, RetrieveAPIView
+from django.http import Http404
+from rest_framework.generics import GenericAPIView
 from rest_framework.permissions import AllowAny
+from rest_framework.response import Response
 
-from .models import Room
-from .serializers import RoomDetailSerializer, RoomSerializer
+from . import availability
+from .serializers import PREFETCH, SLUG, offer
 
-
-def public_rooms():
-    """Rooms that can be shown publicly: active building, open, with a free seat."""
-    return (
-        Room.objects.select_related("unit__building")
-        .prefetch_related("images")
-        .filter(
-            status=Room.Status.AVAILABLE,
-            unit__building__is_active=True,
-        )
-        .annotate(
-            active_occupants=Count("tenancies", filter=Q(tenancies__status="ACTIVE"))
-        )
-        .filter(active_occupants__lt=F("capacity"))
-    )
+KIND_BY_SLUG = {v: k for k, v in SLUG.items()}
+QUERYSETS = {
+    "SEAT": availability.available_seats,
+    "ROOM": availability.available_rooms,
+    "FULL_FLAT": availability.available_flats,
+}
+BUILDING_LOOKUP = {
+    "SEAT": "room__unit__building_id",
+    "ROOM": "unit__building_id",
+    "FULL_FLAT": "building_id",
+}
+RENT_FIELD = {"SEAT": "rent", "ROOM": "whole_rent", "FULL_FLAT": "whole_rent"}
 
 
-class PublicRoomListView(ListAPIView):
+def available(kind_key, building=None):
+    qs = QUERYSETS[kind_key]().prefetch_related(*PREFETCH[kind_key])
+    if building:
+        qs = qs.filter(**{BUILDING_LOOKUP[kind_key]: building})
+    return qs.order_by(RENT_FIELD[kind_key], "id")
+
+
+class PublicOfferListView(GenericAPIView):
+    """Everything that can be rented right now: seats, rooms and whole flats."""
+
     permission_classes = [AllowAny]
     throttle_scope = "anon"
-    serializer_class = RoomSerializer
+    pagination_class = None
 
-    def get_queryset(self):
-        qs = public_rooms()
-        params = self.request.query_params
-        if params.get("room_type"):
-            qs = qs.filter(room_type=params["room_type"])
-        if params.get("building"):
-            qs = qs.filter(unit__building_id=params["building"])
-        return qs.order_by("monthly_rent", "id")
+    def get(self, request):
+        slug = request.query_params.get("kind")
+        building = request.query_params.get("building")
+        kinds = [KIND_BY_SLUG[slug]] if slug in KIND_BY_SLUG else list(QUERYSETS)
+        items = []
+        for key in kinds:
+            items += [offer(t, request) for t in available(key, building)]
+        items.sort(key=lambda o: (float(o["rent"]), o["kind"], o["id"]))
+        return Response(items)
 
 
-class PublicRoomDetailView(RetrieveAPIView):
+class PublicOfferDetailView(GenericAPIView):
     permission_classes = [AllowAny]
     throttle_scope = "anon"
-    serializer_class = RoomDetailSerializer
 
-    def get_queryset(self):
-        return public_rooms()
+    def get(self, request, kind, pk):
+        key = KIND_BY_SLUG.get(kind)
+        if key is None:
+            raise Http404
+        target = available(key).filter(pk=pk).first()
+        if target is None:
+            raise Http404
+        return Response(offer(target, request, detail=True))
