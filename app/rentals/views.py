@@ -8,6 +8,8 @@ from rest_framework.generics import (
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from app.accounts.permissions import IsCustomer
+
 from . import services
 from .models import (
     NoticeRead,
@@ -42,6 +44,7 @@ def _user_payload(user, request):
 
 
 class DashboardView(APIView):
+    permission_classes = [IsCustomer]
     def get(self, request):
         data = services.dashboard(request.user)
         ctx = {"request": request}
@@ -58,6 +61,7 @@ class DashboardView(APIView):
 
 
 class TenancyView(APIView):
+    permission_classes = [IsCustomer]
     def get(self, request):
         tenancy = services.active_tenancy(request.user)
         if not tenancy:
@@ -66,6 +70,7 @@ class TenancyView(APIView):
 
 
 class ChargeListView(ListAPIView):
+    permission_classes = [IsCustomer]
     serializer_class = RentChargeSerializer
     pagination_class = DefaultPagination
 
@@ -76,6 +81,7 @@ class ChargeListView(ListAPIView):
 
 
 class PaymentListView(ListAPIView):
+    permission_classes = [IsCustomer]
     serializer_class = PaymentSerializer
     pagination_class = DefaultPagination
 
@@ -86,6 +92,7 @@ class PaymentListView(ListAPIView):
 
 
 class ServiceRequestListCreateView(ListCreateAPIView):
+    permission_classes = [IsCustomer]
     serializer_class = ServiceRequestSerializer
     pagination_class = DefaultPagination
 
@@ -106,6 +113,7 @@ class ServiceRequestListCreateView(ListCreateAPIView):
 
 
 class ServiceRequestDetailView(RetrieveAPIView):
+    permission_classes = [IsCustomer]
     serializer_class = ServiceRequestSerializer
 
     def get_queryset(self):
@@ -113,6 +121,7 @@ class ServiceRequestDetailView(RetrieveAPIView):
 
 
 class NoticeListView(ListAPIView):
+    permission_classes = [IsCustomer]
     serializer_class = NoticeSerializer
     pagination_class = DefaultPagination
 
@@ -121,6 +130,7 @@ class NoticeListView(ListAPIView):
 
 
 class NoticeReadView(APIView):
+    permission_classes = [IsCustomer]
     def post(self, request, pk):
         notice = services.notices_for(request.user).filter(pk=pk).first()
         if notice is None:
@@ -130,6 +140,7 @@ class NoticeReadView(APIView):
 
 
 class ApplicationListCreateView(ListCreateAPIView):
+    permission_classes = [IsCustomer]
     serializer_class = RentalApplicationSerializer
     pagination_class = DefaultPagination
 

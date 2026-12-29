@@ -1,0 +1,165 @@
+from decimal import Decimal
+
+from django.db import transaction
+from rest_framework import serializers
+
+from app.properties.models import Amenity, Building, Photo, Room, Seat, Unit
+
+MAX_PHOTO_BYTES = 5 * 1024 * 1024
+
+
+class AmenitySerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Amenity
+        fields = ["id", "name", "icon"]
+
+
+class _WithAmenities(serializers.ModelSerializer):
+    amenities = serializers.PrimaryKeyRelatedField(
+        many=True, queryset=Amenity.objects.all(), required=False
+    )
+
+
+class BuildingSerializer(_WithAmenities):
+    class Meta:
+        model = Building
+        fields = [
+            "id", "name", "address", "area", "landmark", "map_lat", "map_lng",
+            "total_floors", "description", "amenities", "is_active",
+        ]
+
+    def validate(self, attrs):
+        lat = attrs.get("map_lat", getattr(self.instance, "map_lat", None))
+        lng = attrs.get("map_lng", getattr(self.instance, "map_lng", None))
+        if (lat is None) != (lng is None):
+            raise serializers.ValidationError(
+                "Give both map latitude and longitude, or neither."
+            )
+        return attrs
+
+
+class FlatSerializer(_WithAmenities):
+    class Meta:
+        model = Unit
+        fields = [
+            "id", "building", "block", "floor", "unit_number", "size_sqft", "bedrooms",
+            "bathrooms", "balconies", "furnishing", "whole_rent", "status", "amenities",
+        ]
+        # `block` is optional; spelled out because the (building, block, number)
+        # uniqueness rule would otherwise make DRF require it.
+        extra_kwargs = {"block": {"required": False, "default": ""}}
+
+
+class RoomSerializer(_WithAmenities):
+    class Meta:
+        model = Room
+        fields = [
+            "id", "unit", "room_number", "size_sqft", "attached_bath", "balcony", "ac",
+            "furnishing", "whole_rent", "status", "description", "amenities",
+        ]
+
+
+class SeatSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Seat
+        fields = ["id", "room", "seat_number", "rent", "status", "notes"]
+
+
+class PhotoSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Photo
+        fields = ["id", "building", "unit", "room", "image", "caption", "is_cover"]
+
+    def validate_image(self, value):
+        if value.size > MAX_PHOTO_BYTES:
+            raise serializers.ValidationError("Photo must be 5 MB or smaller.")
+        return value
+
+    def validate(self, attrs):
+        owners = [attrs.get(k) for k in ("building", "unit", "room")]
+        if self.instance is None and sum(o is not None for o in owners) != 1:
+            raise serializers.ValidationError(
+                "Choose exactly one of building, unit (flat) or room."
+            )
+        return attrs
+
+    @transaction.atomic
+    def create(self, validated_data):
+        photo = super().create(validated_data)
+        self._single_cover(photo)
+        return photo
+
+    @transaction.atomic
+    def update(self, instance, validated_data):
+        photo = super().update(instance, validated_data)
+        self._single_cover(photo)
+        return photo
+
+    @staticmethod
+    def _single_cover(photo):
+        if photo.is_cover:
+            siblings = Photo.objects.filter(
+                building_id=photo.building_id, unit_id=photo.unit_id, room_id=photo.room_id
+            ).exclude(pk=photo.pk)
+            siblings.update(is_cover=False)
+
+
+# ---- quick create ----------------------------------------------------------
+
+
+class QuickSeatSerializer(serializers.Serializer):
+    seat_number = serializers.CharField(max_length=20)
+    rent = serializers.DecimalField(max_digits=10, decimal_places=2, min_value=Decimal("0.01"))
+
+
+class QuickRoomSerializer(serializers.Serializer):
+    room_number = serializers.CharField(max_length=20)
+    whole_rent = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
+    )
+    seats = QuickSeatSerializer(many=True, required=False)
+
+    def validate_seats(self, seats):
+        numbers = [s["seat_number"] for s in seats]
+        if len(numbers) != len(set(numbers)):
+            raise serializers.ValidationError("Seat numbers must be different in a room.")
+        return seats
+
+
+class QuickFlatSerializer(serializers.Serializer):
+    building = serializers.PrimaryKeyRelatedField(queryset=Building.objects.all())
+    block = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
+    floor = serializers.IntegerField(min_value=0, default=0)
+    unit_number = serializers.CharField(max_length=20)
+    whole_rent = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
+    )
+    rooms = QuickRoomSerializer(many=True, required=False)
+
+    def validate(self, attrs):
+        if Unit.objects.filter(
+            building=attrs["building"], block=attrs["block"], unit_number=attrs["unit_number"]
+        ).exists():
+            raise serializers.ValidationError(
+                {"unit_number": "This flat number already exists in the building."}
+            )
+        numbers = [r["room_number"] for r in attrs.get("rooms", [])]
+        if len(numbers) != len(set(numbers)):
+            raise serializers.ValidationError({"rooms": "Room numbers must be different."})
+        return attrs
+
+    @transaction.atomic
+    def create(self, data):
+        flat = Unit.objects.create(
+            building=data["building"], block=data["block"], floor=data["floor"],
+            unit_number=data["unit_number"], whole_rent=data.get("whole_rent"),
+        )
+        for r in data.get("rooms", []):
+            room = Room.objects.create(
+                unit=flat, room_number=r["room_number"], whole_rent=r.get("whole_rent")
+            )
+            Seat.objects.bulk_create(
+                [Seat(room=room, seat_number=s["seat_number"], rent=s["rent"])
+                 for s in r.get("seats", [])]
+            )
+        return flat

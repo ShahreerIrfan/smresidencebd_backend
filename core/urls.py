@@ -9,6 +9,7 @@ urlpatterns = [
     path("api/v1/me/", include("app.accounts.me_urls")),
     path("api/v1/me/", include("app.rentals.urls")),
     path("api/v1/properties/", include("app.properties.urls")),
+    path("api/v1/admin/", include("app.adminapi.urls")),
 ]
 
 if settings.DEBUG:

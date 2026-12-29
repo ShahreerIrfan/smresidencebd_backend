@@ -25,6 +25,7 @@ INSTALLED_APPS = [
     "app.accounts",
     "app.properties",
     "app.rentals",
+    "app.adminapi",
 ]
 
 MIDDLEWARE = [
