@@ -51,6 +51,12 @@ class CustomerProfile(models.Model):
         PASSPORT = "PASSPORT", "Passport"
         BIRTH_REG = "BIRTH_REG", "Birth Registration"
 
+    class OccupationType(models.TextChoices):
+        STUDENT = "STUDENT", "Student"
+        JOB = "JOB", "Employed"
+        BUSINESS = "BUSINESS", "Business"
+        OTHER = "OTHER", "Other"
+
     user = models.OneToOneField(
         settings.AUTH_USER_MODEL,
         on_delete=models.CASCADE,
@@ -63,11 +69,21 @@ class CustomerProfile(models.Model):
     document_type = models.CharField(max_length=10, choices=DocumentType.choices)
     document_number = models.CharField(max_length=50)
 
+    # Address line = house / road / village. Upazila (thana) and district are
+    # kept separately so they can be filtered and reported on.
     permanent_address = models.TextField()
+    permanent_upazila = models.CharField(max_length=100, blank=True, default="")
+    permanent_district = models.CharField(max_length=100, blank=True, default="")
     current_address = models.TextField(blank=True)
+    current_upazila = models.CharField(max_length=100, blank=True, default="")
+    current_district = models.CharField(max_length=100, blank=True, default="")
     same_as_permanent = models.BooleanField(default=False)
 
-    occupation = models.CharField(max_length=255, blank=True)
+    occupation_type = models.CharField(
+        max_length=10, choices=OccupationType.choices, default=OccupationType.OTHER
+    )
+    # School / university / workplace name. Optional.
+    institution = models.CharField(max_length=255, blank=True)
 
     emergency_contact_name = models.CharField(max_length=255)
     emergency_contact_relationship = models.CharField(max_length=100)
