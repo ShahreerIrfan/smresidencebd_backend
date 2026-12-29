@@ -1,0 +1,260 @@
+from datetime import date
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db.models import Exists, OuterRef, Q
+from django.utils import timezone
+from rest_framework import mixins, serializers, status
+from rest_framework.decorators import action
+from rest_framework.response import Response
+from rest_framework.viewsets import GenericViewSet, ModelViewSet
+
+from app.rentals import services
+from app.rentals.models import (
+    Notice,
+    Payment,
+    RentalApplication,
+    RentCharge,
+    ServiceRequest,
+    Tenancy,
+)
+from app.rentals.pagination import DefaultPagination
+
+from .ops_serializers import (
+    ApplicationSerializer,
+    ChargeSerializer,
+    NoticeSerializer,
+    PaymentSerializer,
+    ResidentSerializer,
+    ServiceRequestSerializer,
+    TargetInput,
+    TenancyCreateSerializer,
+    TenancyEditSerializer,
+    TenancySerializer,
+    get_target,
+)
+from .permissions import IsAdminRole
+
+User = get_user_model()
+
+
+def bad_request(exc):
+    return Response({"detail": "; ".join(exc.messages)}, status=status.HTTP_400_BAD_REQUEST)
+
+
+class OpsViewSet(GenericViewSet):
+    permission_classes = [IsAdminRole]
+    pagination_class = DefaultPagination
+    filter_params: dict = {}
+
+    def filter_queryset(self, queryset):
+        for param, lookup in self.filter_params.items():
+            value = self.request.query_params.get(param)
+            if value:
+                queryset = queryset.filter(**{lookup: value})
+        return super().filter_queryset(queryset)
+
+
+def people_filter(prefix, q):
+    return (
+        Q(**{f"{prefix}full_name__icontains": q})
+        | Q(**{f"{prefix}email__icontains": q})
+        | Q(**{f"{prefix}mobile__icontains": q})
+    )
+
+
+class ApplicationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, OpsViewSet):
+    queryset = RentalApplication.objects.select_related("applicant", "flat", "room", "seat")
+    serializer_class = ApplicationSerializer
+    filter_params = {"status": "status"}
+
+    @action(detail=True, methods=["post"])
+    def approve(self, request, pk=None):
+        app = self.get_object()
+        raw = request.data.get("target")
+        if raw:  # the applicant only gave a preference; the admin picks the place
+            t = TargetInput(data=raw)
+            t.is_valid(raise_exception=True)
+            target = get_target(t.validated_data["kind"], t.validated_data["id"])
+            app.flat = app.room = app.seat = None
+            setattr(app, t.validated_data["kind"], target)
+            app.save()
+        try:
+            services.approve_application(app, request.user)
+        except DjangoValidationError as exc:
+            return bad_request(exc)
+        return Response(self.get_serializer(app).data)
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        app = self.get_object()
+        if app.status != RentalApplication.Status.SUBMITTED:
+            return Response({"detail": "Only submitted applications can be rejected."}, status=400)
+        app.status = RentalApplication.Status.REJECTED
+        app.admin_note = str(request.data.get("admin_note", ""))[:2000]
+        app.reviewed_by = request.user
+        app.reviewed_at = timezone.now()
+        app.save()
+        return Response(self.get_serializer(app).data)
+
+
+class TenancyViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.CreateModelMixin,
+    mixins.UpdateModelMixin,
+    OpsViewSet,
+):
+    queryset = Tenancy.objects.select_related(
+        "resident", "flat__building", "room__unit__building", "seat__room__unit__building"
+    )
+    serializer_class = TenancySerializer
+    filter_params = {"status": "status"}
+    http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def filter_queryset(self, queryset):
+        q = self.request.query_params.get("q")
+        if q:
+            queryset = queryset.filter(people_filter("resident__", q))
+        return super().filter_queryset(queryset)
+
+    def create(self, request, *args, **kwargs):
+        ser = TenancyCreateSerializer(data=request.data)
+        ser.is_valid(raise_exception=True)
+        d = ser.validated_data
+        target = get_target(d["target"]["kind"], d["target"]["id"])
+        try:
+            tenancy = services.create_tenancy(
+                d["resident"], target,
+                start_date=d.get("start_date"),
+                monthly_rent=d.get("monthly_rent"),
+                security_deposit=d["security_deposit"],
+                due_day=d["due_day"],
+            )
+        except DjangoValidationError as exc:
+            return bad_request(exc)
+        return Response(TenancySerializer(tenancy).data, status=status.HTTP_201_CREATED)
+
+    def update(self, request, *args, **kwargs):
+        tenancy = self.get_object()
+        ser = TenancyEditSerializer(tenancy, data=request.data, partial=True)
+        ser.is_valid(raise_exception=True)
+        ser.save()
+        return Response(TenancySerializer(tenancy).data)
+
+    @action(detail=True, methods=["post"])
+    def end(self, request, pk=None):
+        tenancy = self.get_object()
+        if tenancy.status == Tenancy.Status.ENDED:
+            return Response({"detail": "This tenancy has already ended."}, status=400)
+        raw = request.data.get("end_date")
+        try:
+            end = date.fromisoformat(raw) if raw else timezone.localdate()
+        except ValueError:
+            raise serializers.ValidationError({"end_date": "Use YYYY-MM-DD."})
+        if end < tenancy.start_date:
+            raise serializers.ValidationError({"end_date": "End date is before the start date."})
+        tenancy.status = Tenancy.Status.ENDED
+        tenancy.end_date = end
+        tenancy.save()
+        return Response(TenancySerializer(tenancy).data)
+
+
+class ResidentViewSet(mixins.ListModelMixin, OpsViewSet):
+    serializer_class = ResidentSerializer
+
+    def get_queryset(self):
+        active = Tenancy.objects.filter(resident=OuterRef("pk"), status=Tenancy.Status.ACTIVE)
+        qs = (
+            User.objects.filter(role="CUSTOMER", is_active=True)
+            .select_related("customer_profile")
+            .annotate(has_active_tenancy=Exists(active))
+            .order_by("full_name", "email")
+        )
+        q = self.request.query_params.get("q")
+        if q:
+            qs = qs.filter(people_filter("", q))
+        if self.request.query_params.get("free"):
+            qs = qs.filter(has_active_tenancy=False)
+        return qs
+
+
+class ChargeViewSet(mixins.ListModelMixin, OpsViewSet):
+    serializer_class = ChargeSerializer
+    filter_params = {"tenancy": "tenancy_id"}
+
+    def get_queryset(self):
+        qs = services.charges_with_paid(
+            RentCharge.objects.select_related(
+                "tenancy__resident", "tenancy__flat", "tenancy__room", "tenancy__seat"
+            )
+        )
+        month = self.request.query_params.get("month")
+        if month:
+            try:
+                year, mon = (int(x) for x in month.split("-"))
+                qs = qs.filter(period=date(year, mon, 1))
+            except ValueError:
+                qs = qs.none()
+        return qs.order_by("-period", "tenancy__resident__full_name")
+
+    @action(detail=False, methods=["post"])
+    def generate(self, request):
+        month = request.data.get("month") or timezone.localdate().strftime("%Y-%m")
+        try:
+            year, mon = (int(x) for x in str(month).split("-"))
+            period = date(year, mon, 1)
+        except ValueError:
+            raise serializers.ValidationError({"month": "Use YYYY-MM."})
+        created = services.generate_charges(period)
+        return Response({"month": period.strftime("%Y-%m"), "created": created})
+
+
+class PaymentViewSet(
+    mixins.ListModelMixin, mixins.CreateModelMixin, OpsViewSet
+):
+    queryset = Payment.objects.select_related("charge__tenancy__resident")
+    serializer_class = PaymentSerializer
+    filter_params = {"status": "status", "charge": "charge_id"}
+
+    def perform_create(self, serializer):
+        # Admin-recorded payments are confirmed straight away.
+        serializer.save(recorded_by=self.request.user, status=Payment.Status.CONFIRMED)
+
+    def _set(self, status_):
+        payment = self.get_object()
+        payment.status = status_
+        payment.save(update_fields=["status"])
+        return Response(self.get_serializer(payment).data)
+
+    @action(detail=True, methods=["post"])
+    def confirm(self, request, pk=None):
+        return self._set(Payment.Status.CONFIRMED)
+
+    @action(detail=True, methods=["post"])
+    def reject(self, request, pk=None):
+        return self._set(Payment.Status.REJECTED)
+
+
+class NoticeViewSet(ModelViewSet):
+    permission_classes = [IsAdminRole]
+    pagination_class = DefaultPagination
+    queryset = Notice.objects.all()
+    serializer_class = NoticeSerializer
+
+    def perform_create(self, serializer):
+        serializer.save(created_by=self.request.user)
+
+
+class ServiceRequestViewSet(
+    mixins.ListModelMixin,
+    mixins.RetrieveModelMixin,
+    mixins.UpdateModelMixin,
+    OpsViewSet,
+):
+    queryset = ServiceRequest.objects.select_related(
+        "resident", "tenancy__flat", "tenancy__room", "tenancy__seat"
+    )
+    serializer_class = ServiceRequestSerializer
+    filter_params = {"status": "status"}
+    http_method_names = ["get", "patch", "head", "options"]

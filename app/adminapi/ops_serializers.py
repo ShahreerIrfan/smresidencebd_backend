@@ -1,0 +1,225 @@
+"""Day-to-day operations: applications, tenancies, bills, payments, notices, requests."""
+
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError as DjangoValidationError
+from rest_framework import serializers
+
+from app.properties import availability
+from app.properties.models import Room, Seat, Unit
+from app.rentals.models import (
+    Notice,
+    Payment,
+    RentalApplication,
+    RentCharge,
+    ServiceRequest,
+    Tenancy,
+)
+
+User = get_user_model()
+
+TARGET_MODELS = {"seat": Seat, "room": Room, "flat": Unit}
+
+
+def person(user):
+    return {
+        "id": user.pk,
+        "name": user.full_name or user.email,
+        "email": user.email,
+        "mobile": user.mobile,
+    }
+
+
+def target_ref(target):
+    if target is None:
+        return None
+    slug = {"SEAT": "seat", "ROOM": "room", "FULL_FLAT": "flat"}[availability.kind_of(target)]
+    return {"kind": slug, "id": target.pk, "label": str(target)}
+
+
+def get_target(kind, pk):
+    model = TARGET_MODELS.get(kind)
+    obj = model.objects.filter(pk=pk).first() if model else None
+    if obj is None:
+        raise serializers.ValidationError({"target": "That seat, room or flat does not exist."})
+    return obj
+
+
+class TargetInput(serializers.Serializer):
+    kind = serializers.ChoiceField(choices=list(TARGET_MODELS))
+    id = serializers.IntegerField(min_value=1)
+
+
+class ApplicationSerializer(serializers.ModelSerializer):
+    applicant = serializers.SerializerMethodField()
+    target = serializers.SerializerMethodField()
+
+    class Meta:
+        model = RentalApplication
+        fields = [
+            "id", "applicant", "room_type", "target", "desired_move_in", "message",
+            "status", "admin_note", "created_at", "reviewed_at",
+        ]
+
+    def get_applicant(self, obj):
+        return person(obj.applicant)
+
+    def get_target(self, obj):
+        return target_ref(obj.target)
+
+
+class TenancySerializer(serializers.ModelSerializer):
+    resident = serializers.SerializerMethodField()
+    target = serializers.SerializerMethodField()
+    building = serializers.CharField(source="unit.building.name", read_only=True)
+
+    class Meta:
+        model = Tenancy
+        fields = [
+            "id", "resident", "target", "building", "start_date", "end_date",
+            "monthly_rent", "security_deposit", "due_day", "status",
+        ]
+
+    def get_resident(self, obj):
+        return person(obj.resident)
+
+    def get_target(self, obj):
+        return target_ref(obj.target)
+
+
+class TenancyCreateSerializer(serializers.Serializer):
+    resident = serializers.PrimaryKeyRelatedField(
+        queryset=User.objects.filter(role="CUSTOMER", is_active=True)
+    )
+    target = TargetInput()
+    start_date = serializers.DateField(required=False)
+    monthly_rent = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False
+    )
+    security_deposit = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=0, default=0
+    )
+    due_day = serializers.IntegerField(min_value=1, max_value=28, default=5)
+
+    def validate_resident(self, user):
+        if Tenancy.objects.filter(resident=user, status=Tenancy.Status.ACTIVE).exists():
+            raise serializers.ValidationError("This resident already has an active tenancy.")
+        return user
+
+
+class TenancyEditSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Tenancy
+        fields = ["monthly_rent", "security_deposit", "due_day", "end_date"]
+
+
+class ResidentSerializer(serializers.ModelSerializer):
+    has_active_tenancy = serializers.BooleanField(read_only=True)
+    document = serializers.SerializerMethodField()
+    occupation_type = serializers.CharField(source="customer_profile.occupation_type", default="")
+    emergency_contact = serializers.SerializerMethodField()
+
+    class Meta:
+        model = User
+        fields = [
+            "id", "full_name", "email", "mobile", "date_joined", "has_active_tenancy",
+            "document", "occupation_type", "emergency_contact",
+        ]
+
+    def get_document(self, obj):
+        p = getattr(obj, "customer_profile", None)
+        if not p:
+            return None
+        n = p.document_number
+        masked = "\u2022" * max(len(n) - 4, 4) + (n[-4:] if len(n) > 4 else "")
+        return {"type": p.document_type, "number": masked}
+
+    def get_emergency_contact(self, obj):
+        p = getattr(obj, "customer_profile", None)
+        if not p:
+            return None
+        return {
+            "name": p.emergency_contact_name,
+            "relationship": p.emergency_contact_relationship,
+            "mobile": p.emergency_contact_mobile,
+        }
+
+
+class ChargeSerializer(serializers.ModelSerializer):
+    resident = serializers.SerializerMethodField()
+    target = serializers.SerializerMethodField()
+    status = serializers.CharField(read_only=True)
+    paid_amount = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+    balance = serializers.DecimalField(max_digits=12, decimal_places=2, read_only=True)
+
+    class Meta:
+        model = RentCharge
+        fields = [
+            "id", "tenancy", "resident", "target", "period", "amount", "paid_amount",
+            "balance", "due_date", "status",
+        ]
+
+    def get_resident(self, obj):
+        return person(obj.tenancy.resident)
+
+    def get_target(self, obj):
+        return str(obj.tenancy.target)
+
+
+class PaymentSerializer(serializers.ModelSerializer):
+    resident = serializers.SerializerMethodField()
+    period = serializers.DateField(source="charge.period", read_only=True)
+
+    class Meta:
+        model = Payment
+        fields = [
+            "id", "charge", "resident", "period", "amount", "method", "transaction_id",
+            "paid_at", "status", "note",
+        ]
+        read_only_fields = ["status"]
+
+    def get_resident(self, obj):
+        return person(obj.charge.tenancy.resident)
+
+
+class NoticeSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = Notice
+        fields = [
+            "id", "title", "body", "audience", "building", "flat", "room",
+            "is_published", "published_at", "created_at",
+        ]
+        read_only_fields = ["published_at"]
+
+    def validate(self, attrs):
+        probe = {
+            f: attrs.get(f, getattr(self.instance, f, None))
+            for f in ("audience", "building", "flat", "room")
+        }
+        try:
+            Notice(**probe).clean()
+        except DjangoValidationError as exc:
+            raise serializers.ValidationError(exc.message_dict)
+        return attrs
+
+
+class ServiceRequestSerializer(serializers.ModelSerializer):
+    resident = serializers.SerializerMethodField()
+    place = serializers.SerializerMethodField()
+
+    class Meta:
+        model = ServiceRequest
+        fields = [
+            "id", "resident", "place", "kind", "category", "title", "description",
+            "status", "admin_note", "created_at",
+        ]
+        read_only_fields = [
+            "kind", "category", "title", "description", "created_at",
+        ]
+
+    def get_resident(self, obj):
+        return person(obj.resident)
+
+    def get_place(self, obj):
+        return str(obj.tenancy.target) if obj.tenancy_id else None
