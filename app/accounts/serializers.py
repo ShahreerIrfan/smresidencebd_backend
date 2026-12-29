@@ -150,8 +150,61 @@ class UserSerializer(serializers.ModelSerializer):
             "full_name",
             "mobile",
             "role",
+            "avatar",
             "is_active",
             "date_joined",
             "customer_profile",
         ]
         read_only_fields = fields
+
+
+class ProfileSerializer(serializers.ModelSerializer):
+    customer_profile = CustomerProfileSerializer(read_only=True)
+
+    class Meta:
+        model = User
+        fields = [
+            "id",
+            "email",
+            "full_name",
+            "mobile",
+            "role",
+            "avatar",
+            "customer_profile",
+        ]
+        read_only_fields = ["id", "email", "role", "customer_profile"]
+
+    def validate_mobile(self, value):
+        if not value:
+            return None
+        try:
+            canonical = normalize_mobile(value)
+        except ValueError:
+            raise serializers.ValidationError(
+                "Enter a valid Bangladeshi mobile number (01XXXXXXXXX or +8801XXXXXXXXX)."
+            )
+        clash = User.objects.filter(mobile=canonical).exclude(pk=self.instance.pk)
+        if clash.exists():
+            raise serializers.ValidationError("A user with this mobile number already exists.")
+        return canonical
+
+    def validate_avatar(self, value):
+        if value is None:
+            return value
+        if value.size > 2 * 1024 * 1024:
+            raise serializers.ValidationError("Avatar must be 2 MB or smaller.")
+        return value
+
+
+class ChangePasswordSerializer(serializers.Serializer):
+    old_password = serializers.CharField(write_only=True)
+    new_password = serializers.CharField(write_only=True)
+
+    def validate_old_password(self, value):
+        if not self.context["request"].user.check_password(value):
+            raise serializers.ValidationError("Current password is incorrect.")
+        return value
+
+    def validate_new_password(self, value):
+        validate_password(value, self.context["request"].user)
+        return value

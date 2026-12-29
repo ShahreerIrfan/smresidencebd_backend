@@ -13,7 +13,7 @@ class UserAdmin(BaseUserAdmin):
 
     fieldsets = (
         (None, {"fields": ("email", "password")}),
-        ("Personal info", {"fields": ("full_name", "mobile")}),
+        ("Personal info", {"fields": ("full_name", "mobile", "avatar")}),
         ("Role", {"fields": ("role",)}),
         (
             "Permissions",

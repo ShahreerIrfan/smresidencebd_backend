@@ -1,0 +1,244 @@
+from datetime import date, timedelta
+from decimal import Decimal
+
+from django.contrib.auth import get_user_model
+from django.core.exceptions import ValidationError
+from django.db import IntegrityError, transaction
+from django.test import TestCase
+from django.utils import timezone
+from rest_framework.test import APIClient
+
+from app.properties.models import Building, Room, Unit
+
+from . import services
+from .models import Notice, Payment, RentalApplication, RentCharge, Tenancy
+
+User = get_user_model()
+
+
+def make_room(capacity=2, rent="8000"):
+    building = Building.objects.create(name="B1", address="Mohakhali")
+    unit = Unit.objects.create(building=building, block="B", floor=2, unit_number="2")
+    return Room.objects.create(
+        unit=unit,
+        room_number="208",
+        room_type="ROOM",
+        capacity=capacity,
+        monthly_rent=Decimal(rent),
+    )
+
+
+def make_user(email):
+    return User.objects.create_user(email=email, password="pass-12345-x")
+
+
+class RentMathTests(TestCase):
+    def setUp(self):
+        self.room = make_room()
+        self.user = make_user("a@example.com")
+        today = timezone.localdate()
+        self.tenancy = Tenancy.objects.create(
+            resident=self.user,
+            room=self.room,
+            start_date=today.replace(day=1),
+            monthly_rent=Decimal("8000"),
+        )
+
+    def test_charge_generation_is_idempotent(self):
+        period = timezone.localdate().replace(day=1)
+        self.assertEqual(services.generate_charges(period), 1)
+        self.assertEqual(services.generate_charges(period), 0)
+        self.assertEqual(RentCharge.objects.count(), 1)
+
+    def test_partial_payment_and_outstanding(self):
+        services.generate_charges(timezone.localdate())
+        charge = RentCharge.objects.get()
+        Payment.objects.create(charge=charge, amount=Decimal("3000"), method="CASH")
+        Payment.objects.create(
+            charge=charge, amount=Decimal("1000"), method="CASH", status="REJECTED"
+        )
+        self.assertEqual(services.outstanding(self.tenancy), Decimal("5000"))
+        self.assertIn(charge.status, ("PARTIAL", "OVERDUE"))
+        Payment.objects.create(charge=charge, amount=Decimal("5000"), method="BKASH")
+        charge = RentCharge.objects.get()
+        self.assertEqual(charge.status, "PAID")
+        self.assertEqual(services.outstanding(self.tenancy), Decimal("0"))
+
+    def test_overdue_when_past_due_and_unpaid(self):
+        charge = RentCharge.objects.create(
+            tenancy=self.tenancy,
+            period=date(2020, 1, 1),
+            amount=Decimal("100"),
+            due_date=date(2020, 1, 5),
+        )
+        self.assertEqual(charge.status, "OVERDUE")
+
+    def test_next_due_date_after_all_paid(self):
+        services.generate_charges(timezone.localdate())
+        charge = RentCharge.objects.get()
+        Payment.objects.create(charge=charge, amount=charge.amount, method="CASH")
+        due = services.next_due_date(self.tenancy)
+        self.assertGreater(due, timezone.localdate() - timedelta(days=1))
+        self.assertNotEqual(due.replace(day=1), charge.period)
+
+    def test_capacity_enforced(self):
+        Tenancy.objects.create(
+            resident=make_user("b@example.com"),
+            room=self.room,
+            start_date=date.today(),
+            monthly_rent=Decimal("8000"),
+        )
+        third = Tenancy(
+            resident=make_user("c@example.com"),
+            room=self.room,
+            start_date=date.today(),
+            monthly_rent=Decimal("8000"),
+        )
+        with self.assertRaises(ValidationError):
+            third.full_clean()
+
+    def test_one_active_tenancy_per_resident(self):
+        other_room = Room.objects.create(
+            unit=self.room.unit,
+            room_number="209",
+            room_type="ROOM",
+            capacity=1,
+            monthly_rent=Decimal("5000"),
+        )
+        with self.assertRaises(IntegrityError), transaction.atomic():
+            Tenancy.objects.create(
+                resident=self.user,
+                room=other_room,
+                start_date=date.today(),
+                monthly_rent=Decimal("5000"),
+            )
+
+
+class ResidentApiTests(TestCase):
+    def setUp(self):
+        self.room = make_room()
+        self.a = make_user("a@example.com")
+        self.b = make_user("b@example.com")
+        today = timezone.localdate()
+        self.ta = Tenancy.objects.create(
+            resident=self.a, room=self.room, start_date=today, monthly_rent=Decimal("8000")
+        )
+        services.generate_charges(today)
+        self.client = APIClient()
+
+    def test_requires_auth(self):
+        self.assertEqual(self.client.get("/api/v1/me/dashboard/").status_code, 401)
+
+    def test_dashboard_shape(self):
+        Notice.objects.create(title="Hello", body="x", is_published=True)
+        self.client.force_authenticate(self.a)
+        res = self.client.get("/api/v1/me/dashboard/")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(data["tenancy"]["room_number"], "208")
+        self.assertEqual(data["rent"]["outstanding"], "8000.00")
+        self.assertEqual(len(data["notices"]), 1)
+        self.assertEqual(data["unread_notice_count"], 1)
+
+    def test_dashboard_without_tenancy(self):
+        self.client.force_authenticate(self.b)
+        data = self.client.get("/api/v1/me/dashboard/").json()
+        self.assertIsNone(data["tenancy"])
+        self.assertIsNone(data["rent"])
+
+    def test_cannot_see_other_residents_data(self):
+        self.client.force_authenticate(self.a)
+        created = self.client.post(
+            "/api/v1/me/service-requests/", {"title": "Fan broken", "category": "MAINTENANCE"}
+        )
+        self.assertEqual(created.status_code, 201)
+        pk = created.json()["id"]
+        self.client.force_authenticate(self.b)
+        self.assertEqual(self.client.get(f"/api/v1/me/service-requests/{pk}/").status_code, 404)
+        self.assertEqual(self.client.get("/api/v1/me/charges/").json()["count"], 0)
+        self.assertEqual(self.client.get("/api/v1/me/payments/").json()["count"], 0)
+
+    def test_service_request_needs_tenancy(self):
+        self.client.force_authenticate(self.b)
+        res = self.client.post("/api/v1/me/service-requests/", {"title": "x"})
+        self.assertEqual(res.status_code, 400)
+
+    def test_resident_cannot_set_status(self):
+        self.client.force_authenticate(self.a)
+        pk = self.client.post(
+            "/api/v1/me/service-requests/", {"title": "x", "status": "CLOSED"}
+        ).json()["id"]
+        self.assertEqual(
+            self.client.get(f"/api/v1/me/service-requests/{pk}/").json()["status"], "OPEN"
+        )
+
+    def test_notice_scoping_and_read(self):
+        other_room = Room.objects.create(
+            unit=self.room.unit,
+            room_number="300",
+            room_type="ROOM",
+            capacity=1,
+            monthly_rent=Decimal("1"),
+        )
+        mine = Notice.objects.create(
+            title="mine", body="x", audience="ROOM", room=self.room, is_published=True
+        )
+        Notice.objects.create(
+            title="theirs", body="x", audience="ROOM", room=other_room, is_published=True
+        )
+        Notice.objects.create(title="draft", body="x")
+        self.client.force_authenticate(self.a)
+        titles = [n["title"] for n in self.client.get("/api/v1/me/notices/").json()["results"]]
+        self.assertEqual(titles, ["mine"])
+        self.assertEqual(
+            self.client.post(f"/api/v1/me/notices/{mine.pk}/read/").status_code, 200
+        )
+        self.assertEqual(self.client.get("/api/v1/me/dashboard/").json()["unread_notice_count"], 0)
+
+    def test_one_open_application(self):
+        self.client.force_authenticate(self.b)
+        body = {"room_type": "ROOM"}
+        self.assertEqual(self.client.post("/api/v1/me/applications/", body).status_code, 201)
+        self.assertEqual(self.client.post("/api/v1/me/applications/", body).status_code, 400)
+        self.assertEqual(RentalApplication.objects.count(), 1)
+
+    def test_change_password(self):
+        self.client.force_authenticate(self.a)
+        bad = self.client.post(
+            "/api/v1/me/change-password/", {"old_password": "nope", "new_password": "Brand-new-9981"}
+        )
+        self.assertEqual(bad.status_code, 400)
+        ok = self.client.post(
+            "/api/v1/me/change-password/",
+            {"old_password": "pass-12345-x", "new_password": "Brand-new-9981"},
+        )
+        self.assertEqual(ok.status_code, 200)
+        self.a.refresh_from_db()
+        self.assertTrue(self.a.check_password("Brand-new-9981"))
+
+    def test_profile_update(self):
+        self.client.force_authenticate(self.a)
+        res = self.client.patch(
+            "/api/v1/me/profile/", {"full_name": "New Name", "mobile": "01712345678"}, format="json"
+        )
+        self.assertEqual(res.status_code, 200)
+        self.a.refresh_from_db()
+        self.assertEqual(self.a.mobile, "+8801712345678")
+        self.assertEqual(
+            self.client.patch("/api/v1/me/profile/", {"email": "x@y.com"}, format="json").json()["email"],
+            "a@example.com",
+        )
+
+
+class PublicPropertiesTests(TestCase):
+    def test_full_and_inactive_rooms_hidden(self):
+        room = make_room(capacity=1)
+        client = APIClient()
+        self.assertEqual(len(client.get("/api/v1/properties/").json()), 1)
+        Tenancy.objects.create(
+            resident=make_user("z@example.com"),
+            room=room,
+            start_date=date.today(),
+            monthly_rent=Decimal("1"),
+        )
+        self.assertEqual(len(client.get("/api/v1/properties/").json()), 0)
