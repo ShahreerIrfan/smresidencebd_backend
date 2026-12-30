@@ -261,6 +261,19 @@ def clear_inventory() -> None:
     Building.objects.all().delete()
 
 
+def restore_missing_seed_photos() -> int:
+    restored = 0
+    for photo in Photo.objects.exclude(image=""):
+        storage = photo.image.storage
+        if storage.exists(photo.image.name):
+            continue
+        seed_file = IMAGES / Path(photo.image.name).name
+        if seed_file.is_file():
+            storage.save(photo.image.name, ContentFile(seed_file.read_bytes()))
+            restored += 1
+    return restored
+
+
 class Command(BaseCommand):
     help = "Add sample buildings, flats, rooms and seats, all with unique photos."
 
@@ -338,4 +351,9 @@ class Command(BaseCommand):
                     for n in r.get("seats", []):
                         Seat.objects.create(room=room, seat_number=n, rent=r["seat_rent"])
             made += 1
-        self.stdout.write(self.style.SUCCESS(f"buildings added: {made}, skipped: {skipped}"))
+        restored = restore_missing_seed_photos()
+        self.stdout.write(
+            self.style.SUCCESS(
+                f"buildings added: {made}, skipped: {skipped}, photos restored: {restored}"
+            )
+        )

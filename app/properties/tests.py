@@ -256,7 +256,17 @@ class SeedInventoryTests(TestCase):
 
             out2 = StringIO()
             call_command("seed_inventory", stdout=out2)
-            self.assertIn("buildings added: 0, skipped: 3", out2.getvalue())
+            self.assertIn("buildings added: 0, skipped: 3, photos restored: 0", out2.getvalue())
+
+            # Simulate an empty mounted media volume while DB rows already exist.
+            sample_photo = Photo.objects.first()
+            sample_photo.image.storage.delete(sample_photo.image.name)
+            self.assertFalse(sample_photo.image.storage.exists(sample_photo.image.name))
+
+            out3 = StringIO()
+            call_command("seed_inventory", stdout=out3)
+            self.assertIn("photos restored: 1", out3.getvalue())
+            self.assertTrue(sample_photo.image.storage.exists(sample_photo.image.name))
 
     def test_seed_inventory_skips_objects_without_image(self):
         import tempfile
