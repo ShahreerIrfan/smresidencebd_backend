@@ -1,8 +1,10 @@
 from datetime import date
+from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import Exists, OuterRef, Q
+from django.db.models import DecimalField, Exists, F, OuterRef, Q, Subquery, Sum, Value
+from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework import mixins, serializers, status
 from rest_framework.decorators import action
@@ -29,6 +31,7 @@ from .ops_serializers import (
     ServiceRequestSerializer,
     TargetInput,
     TenancyCreateSerializer,
+    TenancyDetailSerializer,
     TenancyEditSerializer,
     TenancySerializer,
     get_target,
@@ -110,17 +113,67 @@ class TenancyViewSet(
     mixins.UpdateModelMixin,
     OpsViewSet,
 ):
-    queryset = Tenancy.objects.select_related(
-        "resident", "flat__building", "room__unit__building", "seat__room__unit__building"
-    )
     serializer_class = TenancySerializer
     filter_params = {"status": "status"}
     http_method_names = ["get", "post", "patch", "head", "options"]
+
+    def get_queryset(self):
+        money_field = DecimalField(max_digits=12, decimal_places=2)
+        charged_sq = (
+            RentCharge.objects.filter(tenancy_id=OuterRef("pk"))
+            .values("tenancy_id")
+            .annotate(total=Sum("amount"))
+            .values("total")[:1]
+        )
+        paid_sq = (
+            Payment.objects.filter(
+                charge__tenancy_id=OuterRef("pk"),
+                status=Payment.Status.CONFIRMED,
+            )
+            .values("charge__tenancy_id")
+            .annotate(total=Sum("amount"))
+            .values("total")[:1]
+        )
+        return (
+            Tenancy.objects.select_related(
+                "resident__customer_profile",
+                "flat__building",
+                "room__unit__building",
+                "seat__room__unit__building",
+            )
+            .annotate(
+                _charged=Coalesce(Subquery(charged_sq, output_field=money_field), Value(Decimal("0.00"))),
+                _paid=Coalesce(Subquery(paid_sq, output_field=money_field), Value(Decimal("0.00"))),
+            )
+            .annotate(due_amount=F("_charged") - F("_paid"))
+        )
+
+    def get_serializer_class(self):
+        if self.action == "retrieve":
+            return TenancyDetailSerializer
+        return TenancySerializer
 
     def filter_queryset(self, queryset):
         q = self.request.query_params.get("q")
         if q:
             queryset = queryset.filter(people_filter("resident__", q))
+        kind = self.request.query_params.get("kind")
+        if kind == "seat":
+            queryset = queryset.filter(seat__isnull=False)
+        elif kind == "room":
+            queryset = queryset.filter(room__isnull=False)
+        elif kind == "flat":
+            queryset = queryset.filter(flat__isnull=False)
+        building = self.request.query_params.get("building")
+        if building:
+            queryset = queryset.filter(
+                Q(flat__building_id=building)
+                | Q(room__unit__building_id=building)
+                | Q(seat__room__unit__building_id=building)
+            )
+        due = self.request.query_params.get("due")
+        if due in ("1", "true", "yes"):
+            queryset = queryset.filter(due_amount__gt=0)
         return super().filter_queryset(queryset)
 
     def create(self, request, *args, **kwargs):

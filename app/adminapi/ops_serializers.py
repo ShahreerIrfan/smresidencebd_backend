@@ -84,12 +84,16 @@ class TenancySerializer(serializers.ModelSerializer):
     resident = serializers.SerializerMethodField()
     target = serializers.SerializerMethodField()
     building = serializers.CharField(source="unit.building.name", read_only=True)
+    building_id = serializers.IntegerField(source="unit.building_id", read_only=True)
+    due_amount = serializers.DecimalField(
+        max_digits=12, decimal_places=2, read_only=True, default=Decimal("0.00")
+    )
 
     class Meta:
         model = Tenancy
         fields = [
-            "id", "resident", "target", "building", "start_date", "end_date",
-            "monthly_rent", "security_deposit", "due_day", "status",
+            "id", "resident", "target", "building", "building_id", "due_amount",
+            "start_date", "end_date", "monthly_rent", "security_deposit", "due_day", "status",
         ]
 
     def get_resident(self, obj):
@@ -97,6 +101,60 @@ class TenancySerializer(serializers.ModelSerializer):
 
     def get_target(self, obj):
         return target_ref(obj.target)
+
+
+class TenancyDetailSerializer(TenancySerializer):
+    customer_profile = serializers.SerializerMethodField()
+    charges = serializers.SerializerMethodField()
+
+    class Meta(TenancySerializer.Meta):
+        fields = TenancySerializer.Meta.fields + ["customer_profile", "charges"]
+
+    def get_customer_profile(self, obj):
+        u = obj.resident
+        p = getattr(u, "customer_profile", None)
+        avatar = None
+        if u.avatar:
+            req = self.context.get("request")
+            avatar = req.build_absolute_uri(u.avatar.url) if req else u.avatar.url
+        return {
+            "date_joined": u.date_joined,
+            "is_active": u.is_active,
+            "avatar": avatar,
+            "rental_preference": p.rental_preference if p else "",
+            "document_type": p.document_type if p else "",
+            "document_number": p.document_number if p else "",
+            "permanent_address": p.permanent_address if p else "",
+            "permanent_upazila": p.permanent_upazila if p else "",
+            "permanent_district": p.permanent_district if p else "",
+            "current_address": p.current_address if p else "",
+            "current_upazila": p.current_upazila if p else "",
+            "current_district": p.current_district if p else "",
+            "same_as_permanent": p.same_as_permanent if p else False,
+            "occupation_type": p.occupation_type if p else "",
+            "institution": p.institution if p else "",
+            "emergency_contact_name": p.emergency_contact_name if p else "",
+            "emergency_contact_relationship": p.emergency_contact_relationship if p else "",
+            "emergency_contact_mobile": p.emergency_contact_mobile if p else "",
+            "terms_accepted_at": p.terms_accepted_at if p else None,
+            "privacy_accepted_at": p.privacy_accepted_at if p else None,
+        }
+
+    def get_charges(self, obj):
+        from app.rentals import services
+
+        qs = services.charges_with_paid(obj.charges.order_by("-period")[:12])
+        return [
+            {
+                "id": c.pk,
+                "period": c.period,
+                "amount": str(c.amount),
+                "paid_total": str(c.paid_total),
+                "due_date": c.due_date,
+                "status": c.status,
+            }
+            for c in qs
+        ]
 
 
 class TenancyCreateSerializer(serializers.Serializer):
