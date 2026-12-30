@@ -155,6 +155,26 @@ def available_seats():
     )
 
 
+def rentable_flats():
+    return Unit.objects.select_related("building").filter(
+        whole_rent__isnull=False,
+        building__is_active=True,
+    )
+
+
+def rentable_rooms():
+    return Room.objects.select_related("unit__building").filter(
+        whole_rent__isnull=False,
+        unit__building__is_active=True,
+    )
+
+
+def rentable_seats():
+    return Seat.objects.select_related("room__unit__building").filter(
+        room__unit__building__is_active=True,
+    )
+
+
 def resolve(kind: str, pk: int):
     """Look a target up by its URL kind ('seat' | 'room' | 'flat'). None if missing."""
     model = {"seat": Seat, "room": Room, "flat": Unit}.get(kind)

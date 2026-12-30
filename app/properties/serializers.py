@@ -50,12 +50,13 @@ def amenity_names(target):
     return seen
 
 
-def offer(target, request=None, detail=False):
+def offer(target, request=None, detail=False, available=None):
     kind = availability.kind_of(target)
     flat = availability.flat_of(target)
     building = flat.building
     room = target if isinstance(target, Room) else getattr(target, "room", None)
     photos = photo_urls(target, request)
+    is_avail = availability.is_available(target) if available is None else available
     data = {
         "kind": SLUG[kind],
         "id": target.pk,
@@ -68,6 +69,7 @@ def offer(target, request=None, detail=False):
         "seat_number": target.seat_number if isinstance(target, Seat) else None,
         "rent": str(availability.rent_of(target)),
         "cover_image": photos[0] if photos else None,
+        "available": is_avail,
     }
     if detail:
         data.update(

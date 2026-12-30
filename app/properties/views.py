@@ -12,6 +12,11 @@ QUERYSETS = {
     "ROOM": availability.available_rooms,
     "FULL_FLAT": availability.available_flats,
 }
+RENTABLE_QUERYSETS = {
+    "SEAT": availability.rentable_seats,
+    "ROOM": availability.rentable_rooms,
+    "FULL_FLAT": availability.rentable_flats,
+}
 BUILDING_LOOKUP = {
     "SEAT": "room__unit__building_id",
     "ROOM": "unit__building_id",
@@ -20,8 +25,9 @@ BUILDING_LOOKUP = {
 RENT_FIELD = {"SEAT": "rent", "ROOM": "whole_rent", "FULL_FLAT": "whole_rent"}
 
 
-def available(kind_key, building=None):
-    qs = QUERYSETS[kind_key]().prefetch_related(*PREFETCH[kind_key])
+def available(kind_key, building=None, include_unavailable=False):
+    qs_fn = RENTABLE_QUERYSETS[kind_key] if include_unavailable else QUERYSETS[kind_key]
+    qs = qs_fn().prefetch_related(*PREFETCH[kind_key])
     if building:
         qs = qs.filter(**{BUILDING_LOOKUP[kind_key]: building})
     return qs.order_by(RENT_FIELD[kind_key], "id")
@@ -37,10 +43,29 @@ class PublicOfferListView(GenericAPIView):
     def get(self, request):
         slug = request.query_params.get("kind")
         building = request.query_params.get("building")
+        include_unavailable = request.query_params.get("include_unavailable") in (
+            "1",
+            "true",
+            "yes",
+        )
         kinds = [KIND_BY_SLUG[slug]] if slug in KIND_BY_SLUG else list(QUERYSETS)
         items = []
         for key in kinds:
-            items += [offer(t, request) for t in available(key, building)]
+            if include_unavailable:
+                avail_ids = set(
+                    available(key, building, include_unavailable=False).values_list(
+                        "pk", flat=True
+                    )
+                )
+                items += [
+                    offer(t, request, available=(t.pk in avail_ids))
+                    for t in available(key, building, include_unavailable=True)
+                ]
+            else:
+                items += [
+                    offer(t, request, available=True)
+                    for t in available(key, building, include_unavailable=False)
+                ]
         items.sort(key=lambda o: (float(o["rent"]), o["kind"], o["id"]))
         return Response(items)
 
