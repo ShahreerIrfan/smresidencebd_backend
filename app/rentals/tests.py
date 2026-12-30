@@ -240,3 +240,78 @@ class PublicPropertiesTests(TestCase):
             monthly_rent=Decimal("1"),
         )
         self.assertEqual(len(client.get("/api/v1/properties/").json()), 0)
+
+
+class CustomerMealTests(TestCase):
+    """Seat-only meal management with 10:00 PM cutoff for tomorrow."""
+
+    def test_only_seat_resident_eligible_and_10pm_cutoff_enforced(self):
+        from datetime import datetime
+        from unittest.mock import patch
+        from zoneinfo import ZoneInfo
+
+        from django.contrib.auth import get_user_model
+
+        from app.properties.models import FlatType
+        from app.rentals.models import Tenancy
+
+        User = get_user_model()
+        seat_user = User.objects.create_user(
+            email="seat@example.com", password="pass12345", full_name="Seat User"
+        )
+        room_user = User.objects.create_user(
+            email="room@example.com", password="pass12345", full_name="Room User"
+        )
+        b = Building.objects.create(name="B1", address="Dhaka")
+        hostel = Unit.objects.create(
+            building=b, unit_number="H1", hostel_name="My Hostel", floor=1, flat_type=FlatType.HOSTEL
+        )
+        r1 = Room.objects.create(unit=hostel, room_number="1")
+        s1 = Seat.objects.create(room=r1, seat_number="1", rent=Decimal("4500"))
+        r_flat = Unit.objects.create(
+            building=b, unit_number="R1", floor=2, flat_type=FlatType.ROOMS
+        )
+        r2 = Room.objects.create(unit=r_flat, room_number="1", whole_rent=Decimal("9000"))
+
+        Tenancy.objects.create(
+            resident=seat_user, seat=s1, start_date=date(2026, 12, 1), monthly_rent=Decimal("4500")
+        )
+        Tenancy.objects.create(
+            resident=room_user, room=r2, start_date=date(2026, 12, 1), monthly_rent=Decimal("9000")
+        )
+
+        tz = ZoneInfo("Asia/Dhaka")
+        c = APIClient()
+
+        # Room resident is not eligible
+        c.force_authenticate(room_user)
+        self.assertEqual(c.get("/api/v1/me/meals/").json()["eligible"], False)
+        self.assertEqual(
+            c.patch("/api/v1/me/meals/", {"date": "2026-12-31", "count": 2}, format="json").status_code,
+            403,
+        )
+
+        # Seat resident before 10:00 PM can set tomorrow's meals
+        c.force_authenticate(seat_user)
+        before_10 = datetime(2026, 12, 30, 21, 30, tzinfo=tz)
+        with patch("app.rentals.views.timezone.localtime", return_value=before_10):
+            res = c.get("/api/v1/me/meals/?month=2026-12")
+            self.assertEqual(res.status_code, 200)
+            self.assertTrue(res.json()["eligible"])
+            self.assertTrue(res.json()["can_edit_tomorrow"])
+
+            ok = c.patch("/api/v1/me/meals/", {"date": "2026-12-31", "count": 2}, format="json")
+            self.assertEqual(ok.status_code, 200, ok.content)
+            self.assertEqual(ok.json()["entries"]["2026-12-31"], 2)
+
+            # Today is locked
+            bad_today = c.patch("/api/v1/me/meals/", {"date": "2026-12-30", "count": 1}, format="json")
+            self.assertEqual(bad_today.status_code, 400)
+
+        # After 10:00 PM, tomorrow is locked, day after tomorrow is editable
+        after_10 = datetime(2026, 12, 30, 22, 5, tzinfo=tz)
+        with patch("app.rentals.views.timezone.localtime", return_value=after_10):
+            bad_tmw = c.patch("/api/v1/me/meals/", {"date": "2026-12-31", "count": 1}, format="json")
+            self.assertEqual(bad_tmw.status_code, 400)
+            ok_next = c.patch("/api/v1/me/meals/", {"date": "2027-01-01", "count": 1}, format="json")
+            self.assertEqual(ok_next.status_code, 200, ok_next.content)

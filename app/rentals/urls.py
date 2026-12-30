@@ -22,4 +22,5 @@ urlpatterns = [
     path("notices/", views.NoticeListView.as_view(), name="notices"),
     path("notices/<int:pk>/read/", views.NoticeReadView.as_view(), name="notice-read"),
     path("applications/", views.ApplicationListCreateView.as_view(), name="applications"),
+    path("meals/", views.CustomerMealView.as_view(), name="meals"),
 ]
