@@ -3,7 +3,7 @@ from decimal import Decimal
 from django.db import transaction
 from rest_framework import serializers
 
-from app.properties.models import Amenity, Building, FlatType, Photo, Room, Seat, Unit
+from app.properties.models import Amenity, Building, FlatType, Furnishing, Photo, Room, Seat, Unit
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 
@@ -164,6 +164,13 @@ class QuickFlatSerializer(serializers.Serializer):
     whole_rent = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
     )
+    size_sqft = serializers.IntegerField(min_value=1, required=False, allow_null=True)
+    bedrooms = serializers.IntegerField(min_value=0, required=False, default=0)
+    bathrooms = serializers.IntegerField(min_value=0, required=False, default=0)
+    balconies = serializers.IntegerField(min_value=0, required=False, default=0)
+    furnishing = serializers.ChoiceField(
+        choices=Furnishing.choices, required=False, default=Furnishing.NONE
+    )
     rooms = QuickRoomSerializer(many=True, required=False)
 
     def validate(self, attrs):
@@ -191,6 +198,9 @@ class QuickFlatSerializer(serializers.Serializer):
             building=data["building"], block=data["block"], floor=data["floor"],
             unit_number=data["unit_number"], description=data["description"],
             whole_rent=data.get("whole_rent"), flat_type=data["flat_type"],
+            size_sqft=data.get("size_sqft"), bedrooms=data.get("bedrooms", 0),
+            bathrooms=data.get("bathrooms", 0), balconies=data.get("balconies", 0),
+            furnishing=data.get("furnishing", Furnishing.NONE),
         )
         for r in data.get("rooms", []):
             room = Room.objects.create(

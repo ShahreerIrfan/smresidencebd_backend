@@ -72,7 +72,8 @@ def building_tree(building):
                 "id": room.pk, "room_number": room.room_number, "whole_rent": room.whole_rent,
                 "status": room.status, "size_sqft": room.size_sqft,
                 "attached_bath": room.attached_bath, "balcony": room.balcony, "ac": room.ac,
-                "furnishing": room.furnishing, "occupant": _occupant(room_t),
+                "furnishing": room.furnishing, "description": room.description,
+                "occupant": _occupant(room_t),
                 "available": room_free, "seats": seat_nodes,
             })
         flat_free = (
