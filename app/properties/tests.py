@@ -179,3 +179,39 @@ class LegacyDataMigrationTests(TransactionTestCase):
             "seat" if t.seat_id else "room" if t.room_id else "flat" for t in Tenancy.objects.all()
         )
         self.assertEqual(kinds, ["flat", "room", "seat"])
+
+
+class ProductionMediaTests(TestCase):
+    """With DEBUG off, only property photos are served from /media/."""
+
+    def test_only_property_photos_are_public(self):
+        import importlib
+        import tempfile
+        from pathlib import Path
+
+        from django.test import override_settings
+        from django.urls import clear_url_caches
+
+        import core.urls
+
+        with tempfile.TemporaryDirectory() as root, override_settings(
+            DEBUG=False, MEDIA_ROOT=root, ROOT_URLCONF="core.urls"
+        ):
+            (Path(root) / "properties").mkdir()
+            (Path(root) / "avatars").mkdir()
+            (Path(root) / "properties" / "a.png").write_bytes(b"x")
+            (Path(root) / "avatars" / "me.png").write_bytes(b"x")
+            importlib.reload(core.urls)
+            clear_url_caches()
+            try:
+                ok = self.client.get("/media/properties/a.png")
+                self.assertEqual(ok.status_code, 200)
+                ok.close()
+                self.assertIn("max-age=86400", ok["Cache-Control"])
+                self.assertEqual(self.client.get("/media/avatars/me.png").status_code, 404)
+                self.assertEqual(
+                    self.client.get("/media/properties/../avatars/me.png").status_code, 404
+                )
+            finally:
+                importlib.reload(core.urls)
+                clear_url_caches()
