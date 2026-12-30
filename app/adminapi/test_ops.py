@@ -182,3 +182,47 @@ class MealHostelsTests(OpsBase):
 
         self.c.force_authenticate(self.user)
         self.assertEqual(self.c.get(f"{B}/meals/hostels/").status_code, 403)
+
+    def test_meal_sheet_get_and_patch_price_and_entries(self):
+        from app.properties.models import Building, FlatType, Room, Seat, Unit
+        from app.rentals.models import Tenancy
+
+        building = Building.objects.create(name="Meal Bldg", address="Dhaka")
+        hostel = Unit.objects.create(
+            building=building,
+            unit_number="M-1",
+            hostel_name="Dhaka Hostel",
+            floor=1,
+            flat_type=FlatType.HOSTEL,
+        )
+        room = Room.objects.create(unit=hostel, room_number="1")
+        s1 = Seat.objects.create(room=room, seat_number="1", rent=Decimal("4500"))
+        Tenancy.objects.create(
+            resident=self.user,
+            seat=s1,
+            start_date=date(2026, 12, 1),
+            monthly_rent=Decimal("4500"),
+        )
+
+        res = self.c.get(f"{B}/meals/hostels/{hostel.id}/?month=2026-12")
+        self.assertEqual(res.status_code, 200)
+        body = res.json()
+        self.assertEqual(len(body["dates"]), 31)
+        self.assertEqual(len(body["members"]), 1)
+        self.assertEqual(body["members"][0]["id"], self.user.id)
+
+        patch = self.c.patch(
+            f"{B}/meals/hostels/{hostel.id}/",
+            {
+                "month": "2026-12",
+                "meal_price": "65.00",
+                "entries": [
+                    {"resident_id": self.user.id, "date": "2026-12-02", "count": 2},
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(patch.status_code, 200, patch.content)
+        pbody = patch.json()
+        self.assertEqual(pbody["meal_price"], "65.00")
+        self.assertEqual(pbody["entries"][str(self.user.id)]["2026-12-02"], 2)

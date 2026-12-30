@@ -1,4 +1,3 @@
-from datetime import date
 from decimal import Decimal
 
 from django.conf import settings
@@ -360,3 +359,53 @@ class RentalApplication(models.Model):
 
     def __str__(self):
         return f"Application by {self.applicant} ({self.get_status_display()})"
+
+
+class HostelMealMonth(models.Model):
+    """Per-hostel monthly meal rate."""
+
+    hostel = models.ForeignKey(
+        Unit, on_delete=models.CASCADE, related_name="meal_months"
+    )
+    month = models.DateField(help_text="First day of the month, e.g. 2026-12-01.")
+    meal_price = models.DecimalField(
+        validators=[MinValueValidator(Decimal("0.00"))], default=Decimal("0.00"), **MONEY
+    )
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-month"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["hostel", "month"], name="unique_meal_price_per_hostel_month"
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.hostel} – {self.month:%Y-%m}: {self.meal_price}"
+
+
+class MealEntry(models.Model):
+    """Daily meal count for a member in a hostel."""
+
+    hostel = models.ForeignKey(
+        Unit, on_delete=models.CASCADE, related_name="meal_entries"
+    )
+    resident = models.ForeignKey(
+        User, on_delete=models.CASCADE, related_name="meal_entries"
+    )
+    date = models.DateField()
+    count = models.PositiveSmallIntegerField(default=0)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["date", "resident_id"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["hostel", "resident", "date"],
+                name="unique_meal_entry_per_resident_day",
+            )
+        ]
+
+    def __str__(self):
+        return f"{self.resident} – {self.date}: {self.count}"

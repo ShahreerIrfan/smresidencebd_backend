@@ -1,5 +1,6 @@
+import calendar
 from datetime import date
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
@@ -15,6 +16,8 @@ from rest_framework.viewsets import GenericViewSet, ModelViewSet
 from app.properties.models import FlatType, Unit
 from app.rentals import services
 from app.rentals.models import (
+    HostelMealMonth,
+    MealEntry,
     Notice,
     Payment,
     RentalApplication,
@@ -308,6 +311,151 @@ class MealHostelListView(APIView):
             for u in hostels
         ]
         return Response(data)
+
+
+def _parse_month(raw: str | None) -> date:
+    if not raw:
+        today = timezone.localdate()
+        return date(today.year, today.month, 1)
+    try:
+        year, mon = (int(x) for x in str(raw).split("-"))
+        return date(year, mon, 1)
+    except (TypeError, ValueError):
+        raise serializers.ValidationError({"month": "Use YYYY-MM."})
+
+
+class MealSheetView(APIView):
+    """Monthly Excel-style meal sheet for a single HOSTEL flat."""
+
+    permission_classes = [IsAdminRole]
+
+    def _get_hostel(self, hostel_id: int) -> Unit:
+        hostel = (
+            Unit.objects.select_related("building")
+            .filter(pk=hostel_id, flat_type=FlatType.HOSTEL)
+            .first()
+        )
+        if hostel is None:
+            raise serializers.ValidationError({"hostel": "Hostel not found."})
+        return hostel
+
+    def _build_payload(self, hostel: Unit, month_start: date) -> dict:
+        days_in_month = calendar.monthrange(month_start.year, month_start.month)[1]
+        dates = [
+            date(month_start.year, month_start.month, d).isoformat()
+            for d in range(1, days_in_month + 1)
+        ]
+        rate = HostelMealMonth.objects.filter(hostel=hostel, month=month_start).first()
+        meal_price = str(rate.meal_price) if rate else "0.00"
+
+        active_tenancies = (
+            Tenancy.objects.filter(
+                status=Tenancy.Status.ACTIVE,
+                seat__room__unit=hostel,
+            )
+            .select_related("resident", "seat__room")
+            .order_by("seat__room__room_number", "seat__seat_number", "resident__full_name")
+        )
+        members_by_id: dict[int, dict] = {}
+        for t in active_tenancies:
+            u = t.resident
+            members_by_id[u.pk] = {
+                "id": u.pk,
+                "name": u.full_name or u.email,
+                "mobile": u.mobile,
+                "seat_label": f"রুম {t.seat.room.room_number} · সিট {t.seat.seat_number}",
+            }
+
+        qs_entries = MealEntry.objects.filter(
+            hostel=hostel,
+            date__year=month_start.year,
+            date__month=month_start.month,
+        ).select_related("resident")
+        entries: dict[str, dict[str, int]] = {}
+        for e in qs_entries:
+            if e.resident_id not in members_by_id:
+                u = e.resident
+                members_by_id[u.pk] = {
+                    "id": u.pk,
+                    "name": u.full_name or u.email,
+                    "mobile": u.mobile,
+                    "seat_label": "",
+                }
+            entries.setdefault(str(e.resident_id), {})[e.date.isoformat()] = e.count
+
+        return {
+            "hostel": {
+                "id": hostel.pk,
+                "hostel_name": hostel.hostel_name,
+                "unit_number": hostel.unit_number,
+                "block": hostel.block,
+                "floor": hostel.floor,
+                "building_id": hostel.building_id,
+                "building_name": hostel.building.name,
+                "area": hostel.building.area,
+            },
+            "month": month_start.strftime("%Y-%m"),
+            "meal_price": meal_price,
+            "members": list(members_by_id.values()),
+            "dates": dates,
+            "entries": entries,
+        }
+
+    def get(self, request, hostel_id: int):
+        hostel = self._get_hostel(hostel_id)
+        month_start = _parse_month(request.query_params.get("month"))
+        return Response(self._build_payload(hostel, month_start))
+
+    def patch(self, request, hostel_id: int):
+        from django.db import transaction
+
+        hostel = self._get_hostel(hostel_id)
+        month_start = _parse_month(request.data.get("month"))
+
+        with transaction.atomic():
+            if "meal_price" in request.data:
+                try:
+                    price = Decimal(str(request.data["meal_price"]))
+                    if price < 0:
+                        raise ValueError
+                except (InvalidOperation, ValueError):
+                    raise serializers.ValidationError({"meal_price": "Enter a valid non-negative price."})
+                HostelMealMonth.objects.update_or_create(
+                    hostel=hostel,
+                    month=month_start,
+                    defaults={"meal_price": price},
+                )
+
+            raw_entries = request.data.get("entries") or []
+            if not isinstance(raw_entries, list):
+                raise serializers.ValidationError({"entries": "Must be a list."})
+            for item in raw_entries:
+                try:
+                    resident_id = int(item["resident_id"])
+                    entry_date = date.fromisoformat(str(item["date"]))
+                    raw_count = item.get("count")
+                except (KeyError, TypeError, ValueError):
+                    raise serializers.ValidationError({"entries": "Invalid entry item."})
+
+                if raw_count is None or raw_count == "":
+                    MealEntry.objects.filter(
+                        hostel=hostel, resident_id=resident_id, date=entry_date
+                    ).delete()
+                else:
+                    try:
+                        count = int(raw_count)
+                        if count < 0 or count > 20:
+                            raise ValueError
+                    except (TypeError, ValueError):
+                        raise serializers.ValidationError({"entries": "Meal count must be 0–20."})
+                    MealEntry.objects.update_or_create(
+                        hostel=hostel,
+                        resident_id=resident_id,
+                        date=entry_date,
+                        defaults={"count": count},
+                    )
+
+        return Response(self._build_payload(hostel, month_start))
 
 
 class PaymentViewSet(
