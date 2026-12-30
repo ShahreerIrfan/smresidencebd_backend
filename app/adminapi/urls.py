@@ -20,5 +20,6 @@ router.register("photos", views.PhotoViewSet, basename="admin-photo")
 
 urlpatterns = [
     path("overview/", views.OverviewView.as_view(), name="admin-overview"),
+    path("meals/hostels/", ops_views.MealHostelListView.as_view(), name="admin-meal-hostels"),
     path("", include(router.urls)),
 ]

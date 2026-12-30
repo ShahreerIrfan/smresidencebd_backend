@@ -3,14 +3,16 @@ from decimal import Decimal
 
 from django.contrib.auth import get_user_model
 from django.core.exceptions import ValidationError as DjangoValidationError
-from django.db.models import DecimalField, Exists, F, OuterRef, Q, Subquery, Sum, Value
+from django.db.models import Count, DecimalField, Exists, F, OuterRef, Q, Subquery, Sum, Value
 from django.db.models.functions import Coalesce
 from django.utils import timezone
 from rest_framework import mixins, serializers, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
+from rest_framework.views import APIView
 from rest_framework.viewsets import GenericViewSet, ModelViewSet
 
+from app.properties.models import FlatType, Unit
 from app.rentals import services
 from app.rentals.models import (
     Notice,
@@ -266,6 +268,46 @@ class ChargeViewSet(mixins.ListModelMixin, OpsViewSet):
             raise serializers.ValidationError({"month": "Use YYYY-MM."})
         created = services.generate_charges(period)
         return Response({"month": period.strftime("%Y-%m"), "created": created})
+
+
+class MealHostelListView(APIView):
+    """List all HOSTEL flats for the admin Meal Management module."""
+
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        hostels = (
+            Unit.objects.filter(flat_type=FlatType.HOSTEL)
+            .select_related("building")
+            .annotate(
+                room_count=Count("rooms", distinct=True),
+                seat_count=Count("rooms__seats", distinct=True),
+                occupied_seats=Count(
+                    "rooms__seats__tenancies",
+                    filter=Q(rooms__seats__tenancies__status=Tenancy.Status.ACTIVE),
+                    distinct=True,
+                ),
+            )
+            .order_by("building__name", "floor", "unit_number")
+        )
+        data = [
+            {
+                "id": u.pk,
+                "hostel_name": u.hostel_name,
+                "unit_number": u.unit_number,
+                "block": u.block,
+                "floor": u.floor,
+                "status": u.status,
+                "building_id": u.building_id,
+                "building_name": u.building.name,
+                "area": u.building.area,
+                "room_count": u.room_count,
+                "seat_count": u.seat_count,
+                "occupied_seats": u.occupied_seats,
+            }
+            for u in hostels
+        ]
+        return Response(data)
 
 
 class PaymentViewSet(

@@ -144,3 +144,41 @@ class NoticeAndRequestTests(OpsBase):
         self.assertEqual(res.status_code, 200)
         sr.refresh_from_db()
         self.assertEqual((sr.status, sr.admin_note, sr.title), ("RESOLVED", "Fixed", "Tap"))
+
+
+class MealHostelsTests(OpsBase):
+    def test_meal_hostels_lists_only_hostel_flats_with_counts(self):
+        from app.properties.models import Building, FlatType, Room, Seat, Unit
+        from app.rentals.models import Tenancy
+
+        building = Building.objects.create(name="Test Building", address="Dhaka")
+        hostel = Unit.objects.create(
+            building=building,
+            unit_number="H-1",
+            hostel_name="Green Hostel",
+            floor=1,
+            flat_type=FlatType.HOSTEL,
+        )
+        Unit.objects.create(
+            building=building,
+            unit_number="W-1",
+            floor=2,
+            flat_type=FlatType.WHOLE,
+            whole_rent=Decimal("20000"),
+        )
+        room = Room.objects.create(unit=hostel, room_number="1")
+        s1 = Seat.objects.create(room=room, seat_number="1", rent=Decimal("4500"))
+        Seat.objects.create(room=room, seat_number="2", rent=Decimal("4500"))
+        Tenancy.objects.create(resident=self.user, seat=s1, start_date=date(2026, 1, 1), monthly_rent=Decimal("4500"))
+
+        res = self.c.get(f"{B}/meals/hostels/")
+        self.assertEqual(res.status_code, 200)
+        data = res.json()
+        self.assertEqual(len(data), 1)
+        self.assertEqual(data[0]["hostel_name"], "Green Hostel")
+        self.assertEqual(data[0]["room_count"], 1)
+        self.assertEqual(data[0]["seat_count"], 2)
+        self.assertEqual(data[0]["occupied_seats"], 1)
+
+        self.c.force_authenticate(self.user)
+        self.assertEqual(self.c.get(f"{B}/meals/hostels/").status_code, 403)
