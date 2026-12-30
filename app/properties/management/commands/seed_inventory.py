@@ -1,7 +1,8 @@
-"""Add sample buildings, flats, rooms and seats, every one with a photo.
+"""Seed 3 buildings, 9 flats, 27 rooms and seats, every one with a unique photo.
 
-Safe to run more than once: a building that already exists (by name) is left
-alone. Run it on purpose, e.g. `python manage.py seed_inventory`.
+Safe to run more than once: if the buildings in PLAN already exist, they are
+skipped. Pass `--reset` (or run when none of the current PLAN buildings exist
+yet) to clear existing inventory first.
 Seats have no photo of their own, so they are only created inside rooms that do.
 """
 
@@ -20,221 +21,216 @@ D = Decimal
 
 PLAN = [
     {
-        "name": "Krishnachura Residence",
-        "address": "মহাখালী, ঢাকা",
-        "image": "krishnachura-residence.webp",
-        "flats": [
-            {
-                "name": "A-101", "floor": 1, "type": FlatType.HOSTEL,
-                "image": "apartment-courtyard.webp",
-                "description": "সিট ভিত্তিক হোস্টেল ফ্ল্যাট, ছাত্র-ছাত্রীদের জন্য উপযোগী।",
-                "rooms": [
-                    {"number": "1", "image": "shared-seat.webp", "seats": ["1", "2", "3"], "seat_rent": D("4500")},
-                    {"number": "2", "image": "shared-seat.webp", "seats": ["1", "2", "3"], "seat_rent": D("4500")},
-                ],
-            },
-            {
-                "name": "A-201", "floor": 2, "type": FlatType.ROOMS,
-                "image": "south-balcony.webp",
-                "description": "দক্ষিণ বারান্দাসহ ফ্ল্যাট, প্রতিটি রুম আলাদা ভাড়া হয়।",
-                "rooms": [
-                    {"number": "1", "image": "private-room.webp", "rent": D("9000")},
-                    {"number": "2", "image": "private-room.webp", "rent": D("9500")},
-                ],
-            },
-            {
-                "name": "A-301", "floor": 3, "type": FlatType.WHOLE,
-                "image": "full-flat.webp", "rent": D("28000"),
-                "description": "পরিবারের জন্য পুরো ফ্ল্যাট।",
-            },
-        ],
-    },
-    {
-        "name": "Aloghor",
-        "address": "মহাখালী, ঢাকা",
-        "image": "aloghor.webp",
-        "flats": [
-            {
-                "name": "B-101", "floor": 1, "type": FlatType.HOSTEL,
-                "image": "apartment-courtyard.webp",
-                "description": "খোলামেলা হোস্টেল ফ্ল্যাট।",
-                "rooms": [
-                    {"number": "1", "image": "shared-seat.webp", "seats": ["1", "2", "3", "4"], "seat_rent": D("4000")},
-                    {"number": "2", "image": "shared-seat.webp", "seats": ["1", "2", "3", "4"], "seat_rent": D("4000")},
-                ],
-            },
-            {
-                "name": "B-201", "floor": 2, "type": FlatType.WHOLE,
-                "image": "full-flat.webp", "rent": D("25000"),
-                "description": "পুরো ফ্ল্যাট, আলো-বাতাসপূর্ণ।",
-            },
-        ],
-    },
-    {
-        "name": "Bakul Nibash",
+        "name": "Greenview Residence",
         "address": "রোড ৪, মহাখালী, ঢাকা",
         "area": "মহাখালী",
         "landmark": "তিতুমীর কলেজের কাছে",
         "total_floors": 5,
         "description": "নিরিবিলি পরিবেশে আধুনিক সুযোগ-সুবিধাসম্পন্ন আবাসিক ভবন।",
-        "image": "apartment-courtyard.webp",
+        "image": "building-1.webp",
         "flats": [
             {
-                "name": "C-101", "floor": 1, "type": FlatType.HOSTEL,
-                "image": "shared-seat.webp",
-                "size_sqft": 950, "bedrooms": 2, "bathrooms": 2, "balconies": 1,
+                "name": "G-101", "floor": 1, "type": FlatType.HOSTEL,
+                "image": "flat-1-1.webp",
+                "size_sqft": 1050, "bedrooms": 3, "bathrooms": 2, "balconies": 1,
                 "furnishing": Furnishing.SEMI,
-                "description": "ছাত্র ও চাকরিজীবীদের জন্য নিরাপদ হোস্টেল ফ্ল্যাট।",
+                "description": "ছাত্র ও চাকরিজীবীদের জন্য নিরাপদ সিট ভিত্তিক হোস্টেল ফ্ল্যাট।",
                 "rooms": [
                     {
-                        "number": "1", "image": "shared-seat.webp",
+                        "number": "1", "image": "room-1-1-1.webp",
                         "size_sqft": 180, "attached_bath": True, "furnishing": Furnishing.SEMI,
-                        "seats": ["1", "2", "3"], "seat_rent": D("4800"),
+                        "seats": ["1", "2", "3"], "seat_rent": D("4500"),
                     },
                     {
-                        "number": "2", "image": "single-room.webp",
-                        "size_sqft": 170, "balcony": True, "furnishing": Furnishing.SEMI,
+                        "number": "2", "image": "room-1-1-2.webp",
+                        "size_sqft": 175, "balcony": True, "furnishing": Furnishing.SEMI,
                         "seats": ["1", "2", "3"], "seat_rent": D("4600"),
                     },
+                    {
+                        "number": "3", "image": "room-1-1-3.webp",
+                        "size_sqft": 195, "attached_bath": True, "balcony": True, "furnishing": Furnishing.SEMI,
+                        "seats": ["1", "2", "3", "4"], "seat_rent": D("4300"),
+                    },
                 ],
             },
             {
-                "name": "C-201", "floor": 2, "type": FlatType.ROOMS,
-                "image": "south-balcony.webp",
-                "size_sqft": 1200, "bedrooms": 3, "bathrooms": 2, "balconies": 2,
+                "name": "G-201", "floor": 2, "type": FlatType.ROOMS,
+                "image": "flat-1-2.webp",
+                "size_sqft": 1250, "bedrooms": 3, "bathrooms": 2, "balconies": 2,
                 "furnishing": Furnishing.SEMI,
-                "description": "প্রশস্ত রুমভিত্তিক ফ্ল্যাট, আলাদা প্রাইভেসি ও বারান্দাসহ।",
+                "description": "তিন রুমের ফ্ল্যাট, প্রতিটি রুম আলাদা ভাড়া হয়।",
                 "rooms": [
                     {
-                        "number": "1", "image": "private-room.webp", "rent": D("9800"),
+                        "number": "1", "image": "room-1-2-1.webp", "rent": D("9200"),
                         "size_sqft": 200, "attached_bath": True, "balcony": True,
                         "furnishing": Furnishing.SEMI,
                     },
                     {
-                        "number": "2", "image": "single-room.webp", "rent": D("8800"),
-                        "size_sqft": 175, "balcony": True, "furnishing": Furnishing.SEMI,
+                        "number": "2", "image": "room-1-2-2.webp", "rent": D("8800"),
+                        "size_sqft": 180, "balcony": True, "furnishing": Furnishing.SEMI,
                     },
                     {
-                        "number": "3", "image": "private-room.webp", "rent": D("10500"),
-                        "size_sqft": 210, "attached_bath": True, "ac": True,
-                        "furnishing": Furnishing.FULL,
-                    },
-                ],
-            },
-            {
-                "name": "C-301", "floor": 3, "type": FlatType.WHOLE,
-                "image": "full-flat.webp", "rent": D("30000"),
-                "size_sqft": 1350, "bedrooms": 3, "bathrooms": 2, "balconies": 2,
-                "furnishing": Furnishing.SEMI,
-                "description": "পরিবারের জন্য তিন বেডরুমের সম্পূর্ণ ফ্ল্যাট।",
-            },
-        ],
-    },
-    {
-        "name": "Shapla Tower",
-        "address": "ব্লক বি, রোড ৭, বনানী, ঢাকা",
-        "area": "বনানী",
-        "landmark": "বনানী বাজারের পাশে",
-        "total_floors": 6,
-        "description": "লিফট ও সার্বক্ষণিক নিরাপত্তাসহ আধুনিক অ্যাপার্টমেন্ট ভবন।",
-        "image": "south-balcony.webp",
-        "flats": [
-            {
-                "name": "D-101", "floor": 1, "type": FlatType.HOSTEL,
-                "image": "apartment-courtyard.webp",
-                "size_sqft": 1000, "bedrooms": 2, "bathrooms": 2, "balconies": 1,
-                "furnishing": Furnishing.FULL,
-                "description": "ফার্নিশড হোস্টেল ফ্ল্যাট, ওয়াইফাই ও জেনারেটর সুবিধাসহ।",
-                "rooms": [
-                    {
-                        "number": "1", "image": "shared-seat.webp",
-                        "size_sqft": 190, "attached_bath": True, "ac": True,
-                        "furnishing": Furnishing.FULL,
-                        "seats": ["1", "2", "3", "4"], "seat_rent": D("5200"),
-                    },
-                    {
-                        "number": "2", "image": "shared-seat.webp",
-                        "size_sqft": 185, "balcony": True, "furnishing": Furnishing.FULL,
-                        "seats": ["1", "2", "3"], "seat_rent": D("5000"),
-                    },
-                ],
-            },
-            {
-                "name": "D-201", "floor": 2, "type": FlatType.ROOMS,
-                "image": "private-room.webp",
-                "size_sqft": 1100, "bedrooms": 2, "bathrooms": 2, "balconies": 1,
-                "furnishing": Furnishing.FULL,
-                "description": "চাকরিজীবী ও ব্যাচেলরদের জন্য ফার্নিশড রুম।",
-                "rooms": [
-                    {
-                        "number": "1", "image": "private-room.webp", "rent": D("11500"),
-                        "size_sqft": 220, "attached_bath": True, "ac": True,
-                        "furnishing": Furnishing.FULL,
-                    },
-                    {
-                        "number": "2", "image": "single-room.webp", "rent": D("10200"),
-                        "size_sqft": 190, "balcony": True, "furnishing": Furnishing.FULL,
-                    },
-                ],
-            },
-            {
-                "name": "D-401", "floor": 4, "type": FlatType.WHOLE,
-                "image": "full-flat.webp", "rent": D("34000"),
-                "size_sqft": 1450, "bedrooms": 3, "bathrooms": 3, "balconies": 2,
-                "furnishing": Furnishing.FULL,
-                "description": "বনানীতে ফ্যামিলি থাকার জন্য প্রিমিয়াম ফ্ল্যাট।",
-            },
-        ],
-    },
-    {
-        "name": "Madhabilata House",
-        "address": "রোড ১২, গুলশান-১, ঢাকা",
-        "area": "গুলশান-১",
-        "landmark": "গুলশান ১ সার্কেলের কাছে",
-        "total_floors": 4,
-        "description": "প্রধান সড়কের কাছে পরিচ্ছন্ন ও শান্তিপূর্ণ আবাসন।",
-        "image": "krishnachura-residence.webp",
-        "flats": [
-            {
-                "name": "E-101", "floor": 1, "type": FlatType.HOSTEL,
-                "image": "shared-seat.webp",
-                "size_sqft": 920, "bedrooms": 2, "bathrooms": 2, "balconies": 1,
-                "furnishing": Furnishing.SEMI,
-                "description": "গুলশান-১ এ সাশ্রয়ী সিট ভিত্তিক আবাসন।",
-                "rooms": [
-                    {
-                        "number": "1", "image": "shared-seat.webp",
-                        "size_sqft": 175, "attached_bath": True,
-                        "furnishing": Furnishing.SEMI,
-                        "seats": ["1", "2", "3"], "seat_rent": D("5500"),
-                    },
-                ],
-            },
-            {
-                "name": "E-201", "floor": 2, "type": FlatType.ROOMS,
-                "image": "south-balcony.webp",
-                "size_sqft": 1150, "bedrooms": 2, "bathrooms": 2, "balconies": 2,
-                "furnishing": Furnishing.SEMI,
-                "description": "দুই রুমের প্রশস্ত ফ্ল্যাট, আলাদা ভাড়া দেওয়া হয়।",
-                "rooms": [
-                    {
-                        "number": "1", "image": "single-room.webp", "rent": D("11000"),
-                        "size_sqft": 200, "attached_bath": True, "balcony": True,
-                        "furnishing": Furnishing.SEMI,
-                    },
-                    {
-                        "number": "2", "image": "private-room.webp", "rent": D("12000"),
+                        "number": "3", "image": "room-1-2-3.webp", "rent": D("10200"),
                         "size_sqft": 215, "attached_bath": True, "ac": True,
                         "furnishing": Furnishing.FULL,
                     },
                 ],
             },
             {
-                "name": "E-301", "floor": 3, "type": FlatType.WHOLE,
-                "image": "full-flat.webp", "rent": D("36000"),
+                "name": "G-301", "floor": 3, "type": FlatType.WHOLE,
+                "image": "flat-1-3.webp", "rent": D("28000"),
+                "size_sqft": 1350, "bedrooms": 3, "bathrooms": 2, "balconies": 2,
+                "furnishing": Furnishing.SEMI,
+                "description": "পরিবারের জন্য তিন বেডরুমের সম্পূর্ণ ফ্ল্যাট।",
+                "rooms": [
+                    {"number": "1", "image": "room-1-3-1.webp", "size_sqft": 210, "attached_bath": True},
+                    {"number": "2", "image": "room-1-3-2.webp", "size_sqft": 190, "balcony": True},
+                    {"number": "3", "image": "room-1-3-3.webp", "size_sqft": 185},
+                ],
+            },
+        ],
+    },
+    {
+        "name": "Banani Crest",
+        "address": "ব্লক বি, রোড ৭, বনানী, ঢাকা",
+        "area": "বনানী",
+        "landmark": "বনানী বাজারের পাশে",
+        "total_floors": 6,
+        "description": "লিফট ও সার্বক্ষণিক নিরাপত্তাসহ আধুনিক অ্যাপার্টমেন্ট ভবন।",
+        "image": "building-2.webp",
+        "flats": [
+            {
+                "name": "B-101", "floor": 1, "type": FlatType.HOSTEL,
+                "image": "flat-2-1.webp",
+                "size_sqft": 1100, "bedrooms": 3, "bathrooms": 2, "balconies": 1,
+                "furnishing": Furnishing.FULL,
+                "description": "ফার্নিশড হোস্টেল ফ্ল্যাট, ওয়াইফাই ও জেনারেটর সুবিধাসহ।",
+                "rooms": [
+                    {
+                        "number": "1", "image": "room-2-1-1.webp",
+                        "size_sqft": 190, "attached_bath": True, "ac": True,
+                        "furnishing": Furnishing.FULL,
+                        "seats": ["1", "2", "3"], "seat_rent": D("5200"),
+                    },
+                    {
+                        "number": "2", "image": "room-2-1-2.webp",
+                        "size_sqft": 185, "balcony": True, "furnishing": Furnishing.FULL,
+                        "seats": ["1", "2", "3"], "seat_rent": D("5000"),
+                    },
+                    {
+                        "number": "3", "image": "room-2-1-3.webp",
+                        "size_sqft": 200, "attached_bath": True, "furnishing": Furnishing.FULL,
+                        "seats": ["1", "2", "3", "4"], "seat_rent": D("4800"),
+                    },
+                ],
+            },
+            {
+                "name": "B-201", "floor": 2, "type": FlatType.ROOMS,
+                "image": "flat-2-2.webp",
+                "size_sqft": 1300, "bedrooms": 3, "bathrooms": 2, "balconies": 2,
+                "furnishing": Furnishing.FULL,
+                "description": "চাকরিজীবী ও ব্যাচেলরদের জন্য ফার্নিশড রুম।",
+                "rooms": [
+                    {
+                        "number": "1", "image": "room-2-2-1.webp", "rent": D("11500"),
+                        "size_sqft": 220, "attached_bath": True, "ac": True,
+                        "furnishing": Furnishing.FULL,
+                    },
+                    {
+                        "number": "2", "image": "room-2-2-2.webp", "rent": D("10200"),
+                        "size_sqft": 190, "balcony": True, "furnishing": Furnishing.FULL,
+                    },
+                    {
+                        "number": "3", "image": "room-2-2-3.webp", "rent": D("10800"),
+                        "size_sqft": 205, "attached_bath": True, "furnishing": Furnishing.FULL,
+                    },
+                ],
+            },
+            {
+                "name": "B-401", "floor": 4, "type": FlatType.WHOLE,
+                "image": "flat-2-3.webp", "rent": D("34000"),
+                "size_sqft": 1450, "bedrooms": 3, "bathrooms": 3, "balconies": 2,
+                "furnishing": Furnishing.FULL,
+                "description": "বনানীতে ফ্যামিলি থাকার জন্য প্রিমিয়াম ফ্ল্যাট।",
+                "rooms": [
+                    {"number": "1", "image": "room-2-3-1.webp", "size_sqft": 230, "attached_bath": True, "ac": True},
+                    {"number": "2", "image": "room-2-3-2.webp", "size_sqft": 200, "balcony": True},
+                    {"number": "3", "image": "room-2-3-3.webp", "size_sqft": 195, "attached_bath": True},
+                ],
+            },
+        ],
+    },
+    {
+        "name": "Gulshan Haven",
+        "address": "রোড ১২, গুলশান-১, ঢাকা",
+        "area": "গুলশান-১",
+        "landmark": "গুলশান ১ সার্কেলের কাছে",
+        "total_floors": 4,
+        "description": "প্রধান সড়কের কাছে পরিচ্ছন্ন ও শান্তিপূর্ণ আবাসন।",
+        "image": "building-3.webp",
+        "flats": [
+            {
+                "name": "H-101", "floor": 1, "type": FlatType.HOSTEL,
+                "image": "flat-3-1.webp",
+                "size_sqft": 1080, "bedrooms": 3, "bathrooms": 2, "balconies": 1,
+                "furnishing": Furnishing.SEMI,
+                "description": "গুলশান-১ এ সাশ্রয়ী সিট ভিত্তিক আবাসন।",
+                "rooms": [
+                    {
+                        "number": "1", "image": "room-3-1-1.webp",
+                        "size_sqft": 180, "attached_bath": True,
+                        "furnishing": Furnishing.SEMI,
+                        "seats": ["1", "2", "3"], "seat_rent": D("5500"),
+                    },
+                    {
+                        "number": "2", "image": "room-3-1-2.webp",
+                        "size_sqft": 175, "balcony": True,
+                        "furnishing": Furnishing.SEMI,
+                        "seats": ["1", "2", "3"], "seat_rent": D("5400"),
+                    },
+                    {
+                        "number": "3", "image": "room-3-1-3.webp",
+                        "size_sqft": 190, "attached_bath": True, "ac": True,
+                        "furnishing": Furnishing.FULL,
+                        "seats": ["1", "2", "3", "4"], "seat_rent": D("5200"),
+                    },
+                ],
+            },
+            {
+                "name": "H-201", "floor": 2, "type": FlatType.ROOMS,
+                "image": "flat-3-2.webp",
+                "size_sqft": 1280, "bedrooms": 3, "bathrooms": 2, "balconies": 2,
+                "furnishing": Furnishing.SEMI,
+                "description": "তিন রুমের প্রশস্ত ফ্ল্যাট, আলাদা ভাড়া দেওয়া হয়।",
+                "rooms": [
+                    {
+                        "number": "1", "image": "room-3-2-1.webp", "rent": D("11000"),
+                        "size_sqft": 200, "attached_bath": True, "balcony": True,
+                        "furnishing": Furnishing.SEMI,
+                    },
+                    {
+                        "number": "2", "image": "room-3-2-2.webp", "rent": D("12000"),
+                        "size_sqft": 215, "attached_bath": True, "ac": True,
+                        "furnishing": Furnishing.FULL,
+                    },
+                    {
+                        "number": "3", "image": "room-3-2-3.webp", "rent": D("10500"),
+                        "size_sqft": 185, "balcony": True,
+                        "furnishing": Furnishing.SEMI,
+                    },
+                ],
+            },
+            {
+                "name": "H-301", "floor": 3, "type": FlatType.WHOLE,
+                "image": "flat-3-3.webp", "rent": D("36000"),
                 "size_sqft": 1500, "bedrooms": 3, "bathrooms": 3, "balconies": 2,
                 "furnishing": Furnishing.FULL,
                 "description": "গুলশান-১ এ পরিবারের জন্য সম্পূর্ণ ফ্ল্যাট।",
+                "rooms": [
+                    {"number": "1", "image": "room-3-3-1.webp", "size_sqft": 240, "attached_bath": True, "ac": True},
+                    {"number": "2", "image": "room-3-3-2.webp", "size_sqft": 210, "balcony": True},
+                    {"number": "3", "image": "room-3-3-3.webp", "size_sqft": 200, "attached_bath": True},
+                ],
             },
         ],
     },
@@ -252,11 +248,39 @@ def add_photo(owner: dict, filename: str, caption: str) -> None:
     photo.save()
 
 
+def clear_inventory() -> None:
+    from app.rentals.models import Payment, RentCharge, Tenancy
+
+    Payment.objects.all().delete()
+    RentCharge.objects.all().delete()
+    Tenancy.objects.all().delete()
+    Photo.objects.all().delete()
+    Seat.objects.all().delete()
+    Room.objects.all().delete()
+    Unit.objects.all().delete()
+    Building.objects.all().delete()
+
+
 class Command(BaseCommand):
-    help = "Add sample buildings, flats, rooms and seats, all with photos."
+    help = "Add sample buildings, flats, rooms and seats, all with unique photos."
+
+    def add_arguments(self, parser):
+        parser.add_argument(
+            "--reset",
+            action="store_true",
+            help="Delete all existing buildings, flats, rooms, seats and photos before seeding.",
+        )
 
     @transaction.atomic
     def handle(self, *args, **opts):
+        plan_names = [b["name"] for b in PLAN]
+        if opts.get("reset") or (
+            Building.objects.exists()
+            and not Building.objects.filter(name__in=plan_names).exists()
+        ):
+            clear_inventory()
+            self.stdout.write("cleared existing inventory")
+
         made = skipped = 0
         for b in PLAN:
             if Building.objects.filter(name=b["name"]).exists():

@@ -221,30 +221,42 @@ class SeedInventoryTests(TestCase):
     """seed_inventory creates buildings, flats, rooms and seats, all with photos."""
 
     def test_seed_inventory_creates_objects_with_photos_and_is_idempotent(self):
+        import hashlib
         import tempfile
         from io import StringIO
 
         from django.core.management import call_command
         from django.test import override_settings
 
+        from app.properties.models import Photo
+
+        Building.objects.create(name="Legacy Building", address="Dhaka")
+
         with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
             out = StringIO()
             call_command("seed_inventory", stdout=out)
-            self.assertEqual(Building.objects.count(), 5)
-            self.assertEqual(Unit.objects.count(), 14)
-            self.assertEqual(Room.objects.count(), 18)
+            self.assertFalse(Building.objects.filter(name="Legacy Building").exists())
+            self.assertEqual(Building.objects.count(), 3)
+            self.assertEqual(Unit.objects.count(), 9)
+            self.assertEqual(Room.objects.count(), 27)
             self.assertEqual(Seat.objects.count(), 30)
+            self.assertEqual(Photo.objects.count(), 39)
 
+            hashes = set()
             for b in Building.objects.all():
                 self.assertTrue(b.photos.exists(), f"{b.name} missing photo")
             for u in Unit.objects.all():
                 self.assertTrue(u.photos.exists(), f"{u} missing photo")
             for r in Room.objects.all():
                 self.assertTrue(r.photos.exists(), f"{r} missing photo")
+            for p in Photo.objects.all():
+                with p.image.open("rb") as fh:
+                    hashes.add(hashlib.md5(fh.read()).hexdigest())
+            self.assertEqual(len(hashes), 39)
 
             out2 = StringIO()
             call_command("seed_inventory", stdout=out2)
-            self.assertIn("buildings added: 0, skipped: 5", out2.getvalue())
+            self.assertIn("buildings added: 0, skipped: 3", out2.getvalue())
 
     def test_seed_inventory_skips_objects_without_image(self):
         import tempfile
