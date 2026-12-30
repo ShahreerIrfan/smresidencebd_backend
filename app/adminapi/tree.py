@@ -2,7 +2,7 @@
 
 from django.db.models import Prefetch, Q
 
-from app.properties.models import Building, Room, Seat, Status, Unit
+from app.properties.models import Room, Seat, Status, Unit
 from app.rentals.models import Tenancy
 
 
@@ -58,6 +58,8 @@ def building_tree(building):
                 )
                 seat_nodes.append({
                     "id": seat.pk, "seat_number": seat.seat_number, "rent": seat.rent,
+                    "size_sqft": seat.size_sqft, "attached_bath": seat.attached_bath,
+                    "balcony": seat.balcony, "ac": seat.ac, "furnishing": seat.furnishing,
                     "status": seat.status, "notes": seat.notes,
                     "occupant": _occupant(seat_t), "available": free,
                 })

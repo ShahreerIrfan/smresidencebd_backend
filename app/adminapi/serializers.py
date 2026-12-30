@@ -87,7 +87,10 @@ class RoomSerializer(_WithAmenities):
 class SeatSerializer(serializers.ModelSerializer):
     class Meta:
         model = Seat
-        fields = ["id", "room", "seat_number", "rent", "status", "notes"]
+        fields = [
+            "id", "room", "seat_number", "rent", "size_sqft", "attached_bath",
+            "balcony", "ac", "furnishing", "status", "notes",
+        ]
 
 
 class PhotoSerializer(serializers.ModelSerializer):

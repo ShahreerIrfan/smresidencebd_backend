@@ -178,6 +178,13 @@ class Seat(models.Model):
     rent = models.DecimalField(
         validators=[MinValueValidator(Decimal("0.01"))], **MONEY
     )
+    size_sqft = models.PositiveIntegerField(null=True, blank=True)
+    attached_bath = models.BooleanField(default=False)
+    balcony = models.BooleanField(default=False)
+    ac = models.BooleanField(default=False)
+    furnishing = models.CharField(
+        max_length=5, choices=Furnishing.choices, default=Furnishing.NONE
+    )
     status = models.CharField(
         max_length=12, choices=Status.choices, default=Status.AVAILABLE
     )

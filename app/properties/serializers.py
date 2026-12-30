@@ -57,6 +57,8 @@ def offer(target, request=None, detail=False, available=None):
     room = target if isinstance(target, Room) else getattr(target, "room", None)
     photos = photo_urls(target, request)
     is_avail = availability.is_available(target) if available is None else available
+    is_seat = isinstance(target, Seat)
+    spec_src = target if is_seat else (room or flat)
     data = {
         "kind": SLUG[kind],
         "id": target.pk,
@@ -66,17 +68,21 @@ def offer(target, request=None, detail=False, available=None):
         "floor": flat.floor,
         "flat_number": flat.unit_number,
         "room_number": room.room_number if room else None,
-        "seat_number": target.seat_number if isinstance(target, Seat) else None,
+        "seat_number": target.seat_number if is_seat else None,
         "rent": str(availability.rent_of(target)),
         "cover_image": photos[0] if photos else None,
         "available": is_avail,
-        "size_sqft": room.size_sqft if room else flat.size_sqft,
+        "size_sqft": (
+            target.size_sqft
+            if is_seat and target.size_sqft is not None
+            else (room.size_sqft if room else flat.size_sqft)
+        ),
         "bedrooms": flat.bedrooms if kind == "FULL_FLAT" else None,
         "bathrooms": flat.bathrooms if kind == "FULL_FLAT" else None,
-        "attached_bath": room.attached_bath if room else None,
-        "ac": room.ac if room else None,
-        "balcony": room.balcony if room else None,
-        "furnishing": (room or flat).furnishing,
+        "attached_bath": target.attached_bath if is_seat else (room.attached_bath if room else None),
+        "ac": target.ac if is_seat else (room.ac if room else None),
+        "balcony": target.balcony if is_seat else (room.balcony if room else None),
+        "furnishing": spec_src.furnishing,
     }
     if detail:
         data.update(
