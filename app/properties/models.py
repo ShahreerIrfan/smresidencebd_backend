@@ -92,6 +92,7 @@ class Unit(models.Model):
     floor = models.PositiveSmallIntegerField(default=0)
     # The flat's display name (e.g. "বি-২" or "Rose View").
     unit_number = models.CharField(max_length=100)
+    hostel_name = models.CharField(max_length=120, blank=True, default="")
     description = models.TextField(blank=True)
     flat_type = models.CharField(
         max_length=6, choices=FlatType.choices, default=FlatType.ROOMS

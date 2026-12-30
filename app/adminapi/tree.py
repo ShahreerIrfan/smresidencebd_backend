@@ -82,7 +82,7 @@ def building_tree(building):
         )
         nodes.append({
             "id": flat.pk, "block": flat.block, "floor": flat.floor,
-            "unit_number": flat.unit_number, "description": flat.description, "flat_type": flat.flat_type, "whole_rent": flat.whole_rent,
+            "unit_number": flat.unit_number, "hostel_name": flat.hostel_name, "description": flat.description, "flat_type": flat.flat_type, "whole_rent": flat.whole_rent,
             "status": flat.status, "size_sqft": flat.size_sqft, "bedrooms": flat.bedrooms,
             "bathrooms": flat.bathrooms, "balconies": flat.balconies,
             "furnishing": flat.furnishing, "occupant": _occupant(flat_t),

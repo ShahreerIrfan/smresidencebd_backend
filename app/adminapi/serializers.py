@@ -67,7 +67,7 @@ class FlatSerializer(_WithAmenities):
     class Meta:
         model = Unit
         fields = [
-            "id", "building", "block", "floor", "unit_number", "description", "flat_type", "size_sqft", "bedrooms",
+            "id", "building", "block", "floor", "unit_number", "hostel_name", "description", "flat_type", "size_sqft", "bedrooms",
             "bathrooms", "balconies", "furnishing", "whole_rent", "status", "amenities",
         ]
         # `block` is optional; spelled out because the (building, block, number)
@@ -159,6 +159,7 @@ class QuickFlatSerializer(serializers.Serializer):
     block = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
     floor = serializers.IntegerField(min_value=0, default=0)
     unit_number = serializers.CharField(max_length=100)
+    hostel_name = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
     description = serializers.CharField(required=False, allow_blank=True, default="")
     flat_type = serializers.ChoiceField(choices=FlatType.choices, default=FlatType.ROOMS)
     whole_rent = serializers.DecimalField(
@@ -196,7 +197,8 @@ class QuickFlatSerializer(serializers.Serializer):
     def create(self, data):
         flat = Unit.objects.create(
             building=data["building"], block=data["block"], floor=data["floor"],
-            unit_number=data["unit_number"], description=data["description"],
+            unit_number=data["unit_number"], hostel_name=data.get("hostel_name", ""),
+            description=data["description"],
             whole_rent=data.get("whole_rent"), flat_type=data["flat_type"],
             size_sqft=data.get("size_sqft"), bedrooms=data.get("bedrooms", 0),
             bathrooms=data.get("bathrooms", 0), balconies=data.get("balconies", 0),
