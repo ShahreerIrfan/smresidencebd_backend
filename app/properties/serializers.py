@@ -70,6 +70,13 @@ def offer(target, request=None, detail=False, available=None):
         "rent": str(availability.rent_of(target)),
         "cover_image": photos[0] if photos else None,
         "available": is_avail,
+        "size_sqft": room.size_sqft if room else flat.size_sqft,
+        "bedrooms": flat.bedrooms if kind == "FULL_FLAT" else None,
+        "bathrooms": flat.bathrooms if kind == "FULL_FLAT" else None,
+        "attached_bath": room.attached_bath if room else None,
+        "ac": room.ac if room else None,
+        "balcony": room.balcony if room else None,
+        "furnishing": (room or flat).furnishing,
     }
     if detail:
         data.update(
@@ -78,13 +85,6 @@ def offer(target, request=None, detail=False, available=None):
                 "landmark": building.landmark,
                 "map_lat": str(building.map_lat) if building.map_lat is not None else None,
                 "map_lng": str(building.map_lng) if building.map_lng is not None else None,
-                "size_sqft": room.size_sqft if room else flat.size_sqft,
-                "bedrooms": flat.bedrooms if kind == "FULL_FLAT" else None,
-                "bathrooms": flat.bathrooms if kind == "FULL_FLAT" else None,
-                "attached_bath": room.attached_bath if room else None,
-                "ac": room.ac if room else None,
-                "balcony": room.balcony if room else None,
-                "furnishing": (room or flat).furnishing,
                 "description": (room.description if room else "") or building.description,
                 "amenities": amenity_names(target),
                 "images": photos,
