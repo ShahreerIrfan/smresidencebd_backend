@@ -67,7 +67,7 @@ class FlatSerializer(_WithAmenities):
     class Meta:
         model = Unit
         fields = [
-            "id", "building", "block", "floor", "unit_number", "flat_type", "size_sqft", "bedrooms",
+            "id", "building", "block", "floor", "unit_number", "description", "flat_type", "size_sqft", "bedrooms",
             "bathrooms", "balconies", "furnishing", "whole_rent", "status", "amenities",
         ]
         # `block` is optional; spelled out because the (building, block, number)
@@ -155,7 +155,8 @@ class QuickFlatSerializer(serializers.Serializer):
     building = serializers.PrimaryKeyRelatedField(queryset=Building.objects.all())
     block = serializers.CharField(max_length=20, required=False, allow_blank=True, default="")
     floor = serializers.IntegerField(min_value=0, default=0)
-    unit_number = serializers.CharField(max_length=20)
+    unit_number = serializers.CharField(max_length=100)
+    description = serializers.CharField(required=False, allow_blank=True, default="")
     flat_type = serializers.ChoiceField(choices=FlatType.choices, default=FlatType.ROOMS)
     whole_rent = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
@@ -167,7 +168,7 @@ class QuickFlatSerializer(serializers.Serializer):
             building=attrs["building"], block=attrs["block"], unit_number=attrs["unit_number"]
         ).exists():
             raise serializers.ValidationError(
-                {"unit_number": "This flat number already exists in the building."}
+                {"unit_number": "A flat with this name already exists in the building."}
             )
         if attrs["flat_type"] == FlatType.WHOLE:
             if attrs.get("rooms"):
@@ -185,8 +186,8 @@ class QuickFlatSerializer(serializers.Serializer):
     def create(self, data):
         flat = Unit.objects.create(
             building=data["building"], block=data["block"], floor=data["floor"],
-            unit_number=data["unit_number"], whole_rent=data.get("whole_rent"),
-            flat_type=data["flat_type"],
+            unit_number=data["unit_number"], description=data["description"],
+            whole_rent=data.get("whole_rent"), flat_type=data["flat_type"],
         )
         for r in data.get("rooms", []):
             room = Room.objects.create(

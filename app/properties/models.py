@@ -90,7 +90,9 @@ class Unit(models.Model):
     )
     block = models.CharField(max_length=20, blank=True)
     floor = models.PositiveSmallIntegerField(default=0)
-    unit_number = models.CharField(max_length=20)
+    # The flat's display name (e.g. "বি-২" or "Rose View").
+    unit_number = models.CharField(max_length=100)
+    description = models.TextField(blank=True)
     flat_type = models.CharField(
         max_length=6, choices=FlatType.choices, default=FlatType.ROOMS
     )
