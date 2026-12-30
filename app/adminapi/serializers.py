@@ -26,7 +26,32 @@ class BuildingSerializer(_WithAmenities):
         fields = [
             "id", "name", "address", "area", "landmark", "map_lat", "map_lng",
             "total_floors", "description", "amenities", "is_active",
+            "flat_count", "room_count", "seat_count",
         ]
+
+    flat_count = serializers.SerializerMethodField()
+    room_count = serializers.SerializerMethodField()
+    seat_count = serializers.SerializerMethodField()
+
+    # Counts come from the list queryset annotations; a freshly saved object has none.
+    def _count(self, obj, name, lookup):
+        value = getattr(obj, name, None)
+        if value is None:
+            value = {
+                "_flats": obj.units.count(),
+                "_rooms": Room.objects.filter(unit__building=obj).count(),
+                "_seats": Seat.objects.filter(room__unit__building=obj).count(),
+            }[lookup]
+        return value
+
+    def get_flat_count(self, obj):
+        return self._count(obj, "n_flats", "_flats")
+
+    def get_room_count(self, obj):
+        return self._count(obj, "n_rooms", "_rooms")
+
+    def get_seat_count(self, obj):
+        return self._count(obj, "n_seats", "_seats")
 
     def validate(self, attrs):
         lat = attrs.get("map_lat", getattr(self.instance, "map_lat", None))

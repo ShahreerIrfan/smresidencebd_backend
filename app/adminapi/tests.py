@@ -224,3 +224,18 @@ class OverviewTests(AdminApiTestBase):
         app.refresh_from_db()
         self.assertEqual(app.status, "APPROVED")
         self.assertEqual(app.applicant.tenancies.get().flat, flat)
+
+
+class BuildingCountsTests(AdminApiTestBase):
+    def test_list_has_counts_and_edit_name(self):
+        b = Building.objects.create(name="B1", address="x", area="y")
+        flat = Unit.objects.create(building=b, unit_number="1")
+        room = Room.objects.create(unit=flat, room_number="1")
+        Seat.objects.create(room=room, seat_number="1", rent=Decimal("1000"))
+        row = self.c.get(BASE + "/buildings/").json()
+        row = row["results"][0] if isinstance(row, dict) else row[0]
+        self.assertEqual((row["flat_count"], row["room_count"], row["seat_count"]), (1, 1, 1))
+        res = self.c.patch(f"{BASE}/buildings/{b.id}/", {"name": "Renamed"}, format="json")
+        self.assertEqual(res.status_code, 200, res.content)
+        self.assertEqual(res.json()["name"], "Renamed")
+        self.assertEqual(res.json()["seat_count"], 1)

@@ -58,7 +58,11 @@ class AmenityViewSet(AdminViewSet):
 
 
 class BuildingViewSet(AdminViewSet):
-    queryset = Building.objects.prefetch_related("amenities")
+    queryset = Building.objects.prefetch_related("amenities").annotate(
+        n_flats=Count("units", distinct=True),
+        n_rooms=Count("units__rooms", distinct=True),
+        n_seats=Count("units__rooms__seats", distinct=True),
+    )
     serializer_class = BuildingSerializer
 
     @action(detail=True, methods=["get"])
