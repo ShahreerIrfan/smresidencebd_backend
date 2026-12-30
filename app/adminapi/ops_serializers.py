@@ -34,8 +34,19 @@ def person(user):
 def target_ref(target):
     if target is None:
         return None
-    slug = {"SEAT": "seat", "ROOM": "room", "FULL_FLAT": "flat"}[availability.kind_of(target)]
-    return {"kind": slug, "id": target.pk, "label": str(target)}
+    kind = availability.kind_of(target)
+    slug = {"SEAT": "seat", "ROOM": "room", "FULL_FLAT": "flat"}[kind]
+    flat = availability.flat_of(target)
+    room = target if isinstance(target, Room) else getattr(target, "room", None)
+    parts = [
+        flat.building.name,
+        f"ব্লক {flat.block}" if flat.block else None,
+        f"ফ্ল্যাট {flat.unit_number}",
+        f"রুম {room.room_number}" if room else None,
+        f"সিট {target.seat_number}" if isinstance(target, Seat) else None,
+    ]
+    label = " · ".join(p for p in parts if p)
+    return {"kind": slug, "id": target.pk, "label": label}
 
 
 def get_target(kind, pk):

@@ -64,7 +64,12 @@ def people_filter(prefix, q):
 
 
 class ApplicationViewSet(mixins.ListModelMixin, mixins.RetrieveModelMixin, OpsViewSet):
-    queryset = RentalApplication.objects.select_related("applicant", "flat", "room", "seat")
+    queryset = RentalApplication.objects.select_related(
+        "applicant",
+        "flat__building",
+        "room__unit__building",
+        "seat__room__unit__building",
+    )
     serializer_class = ApplicationSerializer
     filter_params = {"status": "status"}
 
