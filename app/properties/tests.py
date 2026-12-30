@@ -215,3 +215,91 @@ class ProductionMediaTests(TestCase):
             finally:
                 importlib.reload(core.urls)
                 clear_url_caches()
+
+
+class SeedInventoryTests(TestCase):
+    """seed_inventory creates buildings, flats, rooms and seats, all with photos."""
+
+    def test_seed_inventory_creates_objects_with_photos_and_is_idempotent(self):
+        import tempfile
+        from io import StringIO
+
+        from django.core.management import call_command
+        from django.test import override_settings
+
+        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            out = StringIO()
+            call_command("seed_inventory", stdout=out)
+            self.assertEqual(Building.objects.count(), 5)
+            self.assertEqual(Unit.objects.count(), 14)
+            self.assertEqual(Room.objects.count(), 18)
+            self.assertEqual(Seat.objects.count(), 30)
+
+            for b in Building.objects.all():
+                self.assertTrue(b.photos.exists(), f"{b.name} missing photo")
+            for u in Unit.objects.all():
+                self.assertTrue(u.photos.exists(), f"{u} missing photo")
+            for r in Room.objects.all():
+                self.assertTrue(r.photos.exists(), f"{r} missing photo")
+
+            out2 = StringIO()
+            call_command("seed_inventory", stdout=out2)
+            self.assertIn("buildings added: 0, skipped: 5", out2.getvalue())
+
+    def test_seed_inventory_skips_objects_without_image(self):
+        import tempfile
+        from io import StringIO
+        from unittest.mock import patch
+
+        from django.core.management import call_command
+        from django.test import override_settings
+
+        from app.properties.management.commands import seed_inventory as cmd_mod
+
+        fake_plan = [
+            {
+                "name": "No Image Building",
+                "address": "Dhaka",
+                "image": "does-not-exist.webp",
+                "flats": [],
+            },
+            {
+                "name": "Valid Building",
+                "address": "Dhaka",
+                "image": "aloghor.webp",
+                "flats": [
+                    {
+                        "name": "V-101",
+                        "floor": 1,
+                        "type": "ROOMS",
+                        "image": "missing-flat.webp",
+                        "description": "No image flat",
+                        "rooms": [
+                            {"number": "1", "image": "private-room.webp", "rent": Decimal("8000")}
+                        ],
+                    },
+                    {
+                        "name": "V-102",
+                        "floor": 1,
+                        "type": "ROOMS",
+                        "image": "south-balcony.webp",
+                        "description": "Valid flat",
+                        "rooms": [
+                            {"number": "1", "image": "missing-room.webp", "rent": Decimal("8000")},
+                            {"number": "2", "image": "single-room.webp", "rent": Decimal("8500")},
+                        ],
+                    },
+                ],
+            },
+        ]
+
+        with tempfile.TemporaryDirectory() as media_root, override_settings(MEDIA_ROOT=media_root):
+            with patch.object(cmd_mod, "PLAN", fake_plan):
+                call_command("seed_inventory", stdout=StringIO())
+
+            self.assertFalse(Building.objects.filter(name="No Image Building").exists())
+            self.assertTrue(Building.objects.filter(name="Valid Building").exists())
+            self.assertFalse(Unit.objects.filter(unit_number="V-101").exists())
+            self.assertTrue(Unit.objects.filter(unit_number="V-102").exists())
+            self.assertFalse(Room.objects.filter(room_number="1").exists())
+            self.assertTrue(Room.objects.filter(room_number="2").exists())

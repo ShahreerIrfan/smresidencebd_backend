@@ -12,7 +12,7 @@ from django.core.files.base import ContentFile
 from django.core.management.base import BaseCommand
 from django.db import transaction
 
-from app.properties.models import Building, FlatType, Photo, Room, Seat, Unit
+from app.properties.models import Building, FlatType, Furnishing, Photo, Room, Seat, Unit
 
 IMAGES = Path(__file__).resolve().parents[2] / "seed_images"
 
@@ -70,7 +70,179 @@ PLAN = [
             },
         ],
     },
+    {
+        "name": "Bakul Nibash",
+        "address": "রোড ৪, মহাখালী, ঢাকা",
+        "area": "মহাখালী",
+        "landmark": "তিতুমীর কলেজের কাছে",
+        "total_floors": 5,
+        "description": "নিরিবিলি পরিবেশে আধুনিক সুযোগ-সুবিধাসম্পন্ন আবাসিক ভবন।",
+        "image": "apartment-courtyard.webp",
+        "flats": [
+            {
+                "name": "C-101", "floor": 1, "type": FlatType.HOSTEL,
+                "image": "shared-seat.webp",
+                "size_sqft": 950, "bedrooms": 2, "bathrooms": 2, "balconies": 1,
+                "furnishing": Furnishing.SEMI,
+                "description": "ছাত্র ও চাকরিজীবীদের জন্য নিরাপদ হোস্টেল ফ্ল্যাট।",
+                "rooms": [
+                    {
+                        "number": "1", "image": "shared-seat.webp",
+                        "size_sqft": 180, "attached_bath": True, "furnishing": Furnishing.SEMI,
+                        "seats": ["1", "2", "3"], "seat_rent": D("4800"),
+                    },
+                    {
+                        "number": "2", "image": "single-room.webp",
+                        "size_sqft": 170, "balcony": True, "furnishing": Furnishing.SEMI,
+                        "seats": ["1", "2", "3"], "seat_rent": D("4600"),
+                    },
+                ],
+            },
+            {
+                "name": "C-201", "floor": 2, "type": FlatType.ROOMS,
+                "image": "south-balcony.webp",
+                "size_sqft": 1200, "bedrooms": 3, "bathrooms": 2, "balconies": 2,
+                "furnishing": Furnishing.SEMI,
+                "description": "প্রশস্ত রুমভিত্তিক ফ্ল্যাট, আলাদা প্রাইভেসি ও বারান্দাসহ।",
+                "rooms": [
+                    {
+                        "number": "1", "image": "private-room.webp", "rent": D("9800"),
+                        "size_sqft": 200, "attached_bath": True, "balcony": True,
+                        "furnishing": Furnishing.SEMI,
+                    },
+                    {
+                        "number": "2", "image": "single-room.webp", "rent": D("8800"),
+                        "size_sqft": 175, "balcony": True, "furnishing": Furnishing.SEMI,
+                    },
+                    {
+                        "number": "3", "image": "private-room.webp", "rent": D("10500"),
+                        "size_sqft": 210, "attached_bath": True, "ac": True,
+                        "furnishing": Furnishing.FULL,
+                    },
+                ],
+            },
+            {
+                "name": "C-301", "floor": 3, "type": FlatType.WHOLE,
+                "image": "full-flat.webp", "rent": D("30000"),
+                "size_sqft": 1350, "bedrooms": 3, "bathrooms": 2, "balconies": 2,
+                "furnishing": Furnishing.SEMI,
+                "description": "পরিবারের জন্য তিন বেডরুমের সম্পূর্ণ ফ্ল্যাট।",
+            },
+        ],
+    },
+    {
+        "name": "Shapla Tower",
+        "address": "ব্লক বি, রোড ৭, বনানী, ঢাকা",
+        "area": "বনানী",
+        "landmark": "বনানী বাজারের পাশে",
+        "total_floors": 6,
+        "description": "লিফট ও সার্বক্ষণিক নিরাপত্তাসহ আধুনিক অ্যাপার্টমেন্ট ভবন।",
+        "image": "south-balcony.webp",
+        "flats": [
+            {
+                "name": "D-101", "floor": 1, "type": FlatType.HOSTEL,
+                "image": "apartment-courtyard.webp",
+                "size_sqft": 1000, "bedrooms": 2, "bathrooms": 2, "balconies": 1,
+                "furnishing": Furnishing.FULL,
+                "description": "ফার্নিশড হোস্টেল ফ্ল্যাট, ওয়াইফাই ও জেনারেটর সুবিধাসহ।",
+                "rooms": [
+                    {
+                        "number": "1", "image": "shared-seat.webp",
+                        "size_sqft": 190, "attached_bath": True, "ac": True,
+                        "furnishing": Furnishing.FULL,
+                        "seats": ["1", "2", "3", "4"], "seat_rent": D("5200"),
+                    },
+                    {
+                        "number": "2", "image": "shared-seat.webp",
+                        "size_sqft": 185, "balcony": True, "furnishing": Furnishing.FULL,
+                        "seats": ["1", "2", "3"], "seat_rent": D("5000"),
+                    },
+                ],
+            },
+            {
+                "name": "D-201", "floor": 2, "type": FlatType.ROOMS,
+                "image": "private-room.webp",
+                "size_sqft": 1100, "bedrooms": 2, "bathrooms": 2, "balconies": 1,
+                "furnishing": Furnishing.FULL,
+                "description": "চাকরিজীবী ও ব্যাচেলরদের জন্য ফার্নিশড রুম।",
+                "rooms": [
+                    {
+                        "number": "1", "image": "private-room.webp", "rent": D("11500"),
+                        "size_sqft": 220, "attached_bath": True, "ac": True,
+                        "furnishing": Furnishing.FULL,
+                    },
+                    {
+                        "number": "2", "image": "single-room.webp", "rent": D("10200"),
+                        "size_sqft": 190, "balcony": True, "furnishing": Furnishing.FULL,
+                    },
+                ],
+            },
+            {
+                "name": "D-401", "floor": 4, "type": FlatType.WHOLE,
+                "image": "full-flat.webp", "rent": D("34000"),
+                "size_sqft": 1450, "bedrooms": 3, "bathrooms": 3, "balconies": 2,
+                "furnishing": Furnishing.FULL,
+                "description": "বনানীতে ফ্যামিলি থাকার জন্য প্রিমিয়াম ফ্ল্যাট।",
+            },
+        ],
+    },
+    {
+        "name": "Madhabilata House",
+        "address": "রোড ১২, গুলশান-১, ঢাকা",
+        "area": "গুলশান-১",
+        "landmark": "গুলশান ১ সার্কেলের কাছে",
+        "total_floors": 4,
+        "description": "প্রধান সড়কের কাছে পরিচ্ছন্ন ও শান্তিপূর্ণ আবাসন।",
+        "image": "krishnachura-residence.webp",
+        "flats": [
+            {
+                "name": "E-101", "floor": 1, "type": FlatType.HOSTEL,
+                "image": "shared-seat.webp",
+                "size_sqft": 920, "bedrooms": 2, "bathrooms": 2, "balconies": 1,
+                "furnishing": Furnishing.SEMI,
+                "description": "গুলশান-১ এ সাশ্রয়ী সিট ভিত্তিক আবাসন।",
+                "rooms": [
+                    {
+                        "number": "1", "image": "shared-seat.webp",
+                        "size_sqft": 175, "attached_bath": True,
+                        "furnishing": Furnishing.SEMI,
+                        "seats": ["1", "2", "3"], "seat_rent": D("5500"),
+                    },
+                ],
+            },
+            {
+                "name": "E-201", "floor": 2, "type": FlatType.ROOMS,
+                "image": "south-balcony.webp",
+                "size_sqft": 1150, "bedrooms": 2, "bathrooms": 2, "balconies": 2,
+                "furnishing": Furnishing.SEMI,
+                "description": "দুই রুমের প্রশস্ত ফ্ল্যাট, আলাদা ভাড়া দেওয়া হয়।",
+                "rooms": [
+                    {
+                        "number": "1", "image": "single-room.webp", "rent": D("11000"),
+                        "size_sqft": 200, "attached_bath": True, "balcony": True,
+                        "furnishing": Furnishing.SEMI,
+                    },
+                    {
+                        "number": "2", "image": "private-room.webp", "rent": D("12000"),
+                        "size_sqft": 215, "attached_bath": True, "ac": True,
+                        "furnishing": Furnishing.FULL,
+                    },
+                ],
+            },
+            {
+                "name": "E-301", "floor": 3, "type": FlatType.WHOLE,
+                "image": "full-flat.webp", "rent": D("36000"),
+                "size_sqft": 1500, "bedrooms": 3, "bathrooms": 3, "balconies": 2,
+                "furnishing": Furnishing.FULL,
+                "description": "গুলশান-১ এ পরিবারের জন্য সম্পূর্ণ ফ্ল্যাট।",
+            },
+        ],
+    },
 ]
+
+
+def has_image(filename: str | None) -> bool:
+    return bool(filename) and (IMAGES / filename).is_file()
 
 
 def add_photo(owner: dict, filename: str, caption: str) -> None:
@@ -91,18 +263,52 @@ class Command(BaseCommand):
                 skipped += 1
                 self.stdout.write(f"skip (exists): {b['name']}")
                 continue
-            building = Building.objects.create(name=b["name"], address=b["address"])
+            if not has_image(b.get("image")):
+                skipped += 1
+                self.stdout.write(f"skip (no image): {b['name']}")
+                continue
+            building = Building.objects.create(
+                name=b["name"],
+                address=b["address"],
+                area=b.get("area", "মহাখালী"),
+                landmark=b.get("landmark", ""),
+                total_floors=b.get("total_floors"),
+                description=b.get("description", ""),
+            )
             add_photo({"building": building}, b["image"], b["name"])
             for f in b["flats"]:
+                if not has_image(f.get("image")):
+                    self.stdout.write(f"skip flat (no image): {b['name']} / {f['name']}")
+                    continue
                 flat = Unit.objects.create(
-                    building=building, unit_number=f["name"], floor=f["floor"],
-                    flat_type=f["type"], description=f["description"],
+                    building=building,
+                    unit_number=f["name"],
+                    floor=f["floor"],
+                    flat_type=f["type"],
+                    description=f["description"],
                     whole_rent=f.get("rent"),
+                    size_sqft=f.get("size_sqft"),
+                    bedrooms=f.get("bedrooms", 0),
+                    bathrooms=f.get("bathrooms", 0),
+                    balconies=f.get("balconies", 0),
+                    furnishing=f.get("furnishing", Furnishing.NONE),
                 )
                 add_photo({"unit": flat}, f["image"], f"ফ্ল্যাট {f['name']}")
                 for r in f.get("rooms", []):
+                    if not has_image(r.get("image")):
+                        self.stdout.write(
+                            f"skip room (no image): {b['name']} / {f['name']} / {r['number']}"
+                        )
+                        continue
                     room = Room.objects.create(
-                        unit=flat, room_number=r["number"], whole_rent=r.get("rent")
+                        unit=flat,
+                        room_number=r["number"],
+                        whole_rent=r.get("rent"),
+                        size_sqft=r.get("size_sqft"),
+                        attached_bath=r.get("attached_bath", False),
+                        balcony=r.get("balcony", False),
+                        ac=r.get("ac", False),
+                        furnishing=r.get("furnishing", Furnishing.NONE),
                     )
                     add_photo({"room": room}, r["image"], f"রুম {r['number']}")
                     for n in r.get("seats", []):
