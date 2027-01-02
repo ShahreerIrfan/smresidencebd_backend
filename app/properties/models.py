@@ -111,6 +111,7 @@ class Unit(models.Model):
         **MONEY,
     )
     extra_bills = models.JSONField(default=list, blank=True)
+    show_on_website = models.BooleanField(default=True)
     status = models.CharField(
         max_length=12, choices=Status.choices, default=Status.AVAILABLE
     )
@@ -180,6 +181,7 @@ class Seat(models.Model):
         validators=[MinValueValidator(Decimal("0.01"))], **MONEY
     )
     extra_bills = models.JSONField(default=list, blank=True)
+    show_on_website = models.BooleanField(default=True)
     size_sqft = models.PositiveIntegerField(null=True, blank=True)
     attached_bath = models.BooleanField(default=False)
     balcony = models.BooleanField(default=False)

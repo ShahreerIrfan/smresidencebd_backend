@@ -93,7 +93,7 @@ class FlatSerializer(_WithAmenities):
         model = Unit
         fields = [
             "id", "building", "block", "floor", "unit_number", "hostel_name", "description", "flat_type", "size_sqft", "bedrooms",
-            "bathrooms", "balconies", "furnishing", "whole_rent", "extra_bills", "status", "amenities",
+            "bathrooms", "balconies", "furnishing", "whole_rent", "extra_bills", "show_on_website", "status", "amenities",
         ]
         # `block` is optional; spelled out because the (building, block, number)
         # uniqueness rule would otherwise make DRF require it.
@@ -116,7 +116,7 @@ class SeatSerializer(serializers.ModelSerializer):
     class Meta:
         model = Seat
         fields = [
-            "id", "room", "seat_number", "rent", "extra_bills", "size_sqft", "attached_bath",
+            "id", "room", "seat_number", "rent", "extra_bills", "show_on_website", "size_sqft", "attached_bath",
             "balcony", "ac", "furnishing", "status", "notes",
         ]
 

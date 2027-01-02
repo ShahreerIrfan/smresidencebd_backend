@@ -114,6 +114,7 @@ def available_flats():
             status=Status.AVAILABLE,
             whole_rent__isnull=False,
             building__is_active=True,
+            show_on_website=True,
         )
         .exclude(Exists(busy))
     )
@@ -150,6 +151,8 @@ def available_seats():
             room__status=Status.AVAILABLE,
             room__unit__status=Status.AVAILABLE,
             room__unit__building__is_active=True,
+            room__unit__show_on_website=True,
+            show_on_website=True,
         )
         .exclude(Exists(busy))
     )
@@ -159,6 +162,7 @@ def rentable_flats():
     return Unit.objects.select_related("building").filter(
         whole_rent__isnull=False,
         building__is_active=True,
+        show_on_website=True,
     )
 
 
@@ -172,6 +176,8 @@ def rentable_rooms():
 def rentable_seats():
     return Seat.objects.select_related("room__unit__building").filter(
         room__unit__building__is_active=True,
+        room__unit__show_on_website=True,
+        show_on_website=True,
     )
 
 
