@@ -315,3 +315,32 @@ class CustomerMealTests(TestCase):
             self.assertEqual(bad_tmw.status_code, 400)
             ok_next = c.patch("/api/v1/me/meals/", {"date": "2027-01-01", "count": 1}, format="json")
             self.assertEqual(ok_next.status_code, 200, ok_next.content)
+
+    def test_dashboard_auto_generates_current_month_charge(self):
+        from django.contrib.auth import get_user_model
+        from app.properties.models import Building, FlatType, Room, Seat, Unit
+        from app.rentals.models import Tenancy
+
+        User = get_user_model()
+        u = User.objects.create_user(email="auto@example.com", password="pass12345", full_name="Auto")
+        b = Building.objects.create(name="Auto Bldg", address="Dhaka")
+        h = Unit.objects.create(building=b, unit_number="A1", floor=1, flat_type=FlatType.HOSTEL)
+        r = Room.objects.create(unit=h, room_number="1")
+        s = Seat.objects.create(
+            room=r,
+            seat_number="1",
+            rent=Decimal("4500"),
+            extra_bills=[{"name": "পানি বিল", "amount": "200.00"}],
+        )
+        Tenancy.objects.create(
+            resident=u, seat=s, start_date=timezone.localdate(), monthly_rent=Decimal("4500")
+        )
+
+        c = APIClient()
+        c.force_authenticate(u)
+        res = c.get("/api/v1/me/dashboard/")
+        self.assertEqual(res.status_code, 200)
+        rent = res.json()["rent"]
+        self.assertIn(rent["status"], ("UNPAID", "OVERDUE"))
+        self.assertEqual(Decimal(rent["amount"]), Decimal("4700.00"))
+        self.assertEqual(Decimal(rent["outstanding"]), Decimal("4700.00"))

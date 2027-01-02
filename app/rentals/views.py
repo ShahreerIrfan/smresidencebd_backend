@@ -80,6 +80,9 @@ class ChargeListView(ListAPIView):
     pagination_class = DefaultPagination
 
     def get_queryset(self):
+        tenancy = services.active_tenancy(self.request.user)
+        if tenancy:
+            services.ensure_current_charge(tenancy)
         return services.charges_with_paid().filter(
             tenancy__resident=self.request.user
         ).order_by("-period")

@@ -231,8 +231,37 @@ def apply_advance_for_month(tenancy: Tenancy, period: date) -> RentCharge:
     return charge
 
 
+def ensure_current_charge(tenancy: Tenancy) -> None:
+    """Create the current month's RentCharge for an active tenancy if missing."""
+    today = timezone.localdate()
+    period = month_start(today)
+    last_day = calendar.monthrange(period.year, period.month)[1]
+    end = period.replace(day=last_day)
+    if tenancy.status != Tenancy.Status.ACTIVE or tenancy.start_date > end:
+        return
+    if tenancy.end_date and tenancy.end_date < period:
+        return
+    if RentCharge.objects.filter(tenancy=tenancy, period=period).exists():
+        return
+    bills, extra_total = _target_extra_bills(tenancy)
+    base_rent = tenancy.monthly_rent
+    RentCharge.objects.get_or_create(
+        tenancy=tenancy,
+        period=period,
+        defaults={
+            "amount": base_rent + extra_total,
+            "base_rent": base_rent,
+            "extra_bills_amount": extra_total,
+            "extra_bills_detail": bills,
+            "due_date": period.replace(day=min(tenancy.due_day, last_day)),
+        },
+    )
+
+
 def dashboard(user, request=None) -> dict:
     tenancy = active_tenancy(user)
+    if tenancy:
+        ensure_current_charge(tenancy)
     notices = list(notices_for(user)[:3])
     unread = notices_for(user).filter(is_read=False).count()
     return {
