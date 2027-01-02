@@ -93,7 +93,8 @@ class TenancySerializer(serializers.ModelSerializer):
         model = Tenancy
         fields = [
             "id", "resident", "target", "building", "building_id", "due_amount",
-            "start_date", "end_date", "monthly_rent", "security_deposit", "due_day", "status",
+            "start_date", "end_date", "monthly_rent", "security_deposit",
+            "advance_months", "advance_remaining", "due_day", "status",
         ]
 
     def get_resident(self, obj):
@@ -169,7 +170,8 @@ class TenancyCreateSerializer(serializers.Serializer):
     security_deposit = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=0, default=0
     )
-    due_day = serializers.IntegerField(min_value=1, max_value=28, default=5)
+    advance_months = serializers.IntegerField(min_value=0, max_value=2, default=0)
+    due_day = serializers.IntegerField(min_value=1, max_value=28, default=10)
 
     def validate_resident(self, user):
         if Tenancy.objects.filter(resident=user, status=Tenancy.Status.ACTIVE).exists():
@@ -225,8 +227,9 @@ class ChargeSerializer(serializers.ModelSerializer):
     class Meta:
         model = RentCharge
         fields = [
-            "id", "tenancy", "resident", "target", "period", "amount", "paid_amount",
-            "balance", "due_date", "status",
+            "id", "tenancy", "resident", "target", "period", "amount",
+            "base_rent", "extra_bills_amount", "extra_bills_detail", "advance_covered",
+            "paid_amount", "balance", "due_date", "status",
         ]
 
     def get_resident(self, obj):

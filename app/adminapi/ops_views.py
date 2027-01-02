@@ -193,6 +193,7 @@ class TenancyViewSet(
                 monthly_rent=d.get("monthly_rent"),
                 security_deposit=d["security_deposit"],
                 due_day=d["due_day"],
+                advance_months=d["advance_months"],
             )
         except DjangoValidationError as exc:
             return bad_request(exc)
@@ -221,6 +222,21 @@ class TenancyViewSet(
         tenancy.end_date = end
         tenancy.save()
         return Response(TenancySerializer(tenancy).data)
+
+    @action(detail=True, methods=["post"], url_path="apply-advance")
+    def apply_advance(self, request, pk=None):
+        tenancy = self.get_object()
+        month = request.data.get("month") or timezone.localdate().strftime("%Y-%m")
+        try:
+            year, mon = (int(x) for x in str(month).split("-"))
+            period = date(year, mon, 1)
+        except ValueError:
+            raise serializers.ValidationError({"month": "Use YYYY-MM."})
+        try:
+            services.apply_advance_for_month(tenancy, period)
+        except DjangoValidationError as e:
+            raise serializers.ValidationError({"detail": e.messages[0]})
+        return Response(self.get_serializer(self.get_queryset().get(pk=tenancy.pk)).data)
 
 
 class ResidentViewSet(mixins.ListModelMixin, OpsViewSet):

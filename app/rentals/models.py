@@ -41,8 +41,17 @@ class Tenancy(models.Model):
         validators=[MinValueValidator(Decimal("0.01"))], **MONEY
     )
     security_deposit = models.DecimalField(default=0, **MONEY)
+    advance_months = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MaxValueValidator(2)],
+        help_text="Advance rent months collected at move-in (0, 1, or 2).",
+    )
+    advance_remaining = models.PositiveSmallIntegerField(
+        default=0,
+        validators=[MaxValueValidator(2)],
+    )
     due_day = models.PositiveSmallIntegerField(
-        default=5,
+        default=10,
         validators=[MinValueValidator(1), MaxValueValidator(28)],
         help_text="Day of the month rent is due (1-28).",
     )
@@ -114,7 +123,11 @@ class RentCharge(models.Model):
         Tenancy, on_delete=models.CASCADE, related_name="charges"
     )
     period = models.DateField(help_text="First day of the billed month.")
-    amount = models.DecimalField(validators=[MinValueValidator(Decimal("0.01"))], **MONEY)
+    amount = models.DecimalField(validators=[MinValueValidator(Decimal("0.00"))], **MONEY)
+    base_rent = models.DecimalField(default=Decimal("0.00"), **MONEY)
+    extra_bills_amount = models.DecimalField(default=Decimal("0.00"), **MONEY)
+    extra_bills_detail = models.JSONField(default=list, blank=True)
+    advance_covered = models.BooleanField(default=False)
     due_date = models.DateField()
     note = models.CharField(max_length=255, blank=True)
     created_at = models.DateTimeField(auto_now_add=True)

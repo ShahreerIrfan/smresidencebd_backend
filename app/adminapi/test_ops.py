@@ -101,9 +101,9 @@ class TenancyTests(OpsBase):
     def test_residents_list_hides_taken_when_free_only(self):
         services.create_tenancy(self.user, self.s1)
         make("free@example.com")
-        data = self.c.get(f"{B}/residents/?free=1").json()["results"]
+        data = self.c.get(f"{B}/residents/?free=1&q=example.com").json()["results"]
         self.assertEqual([r["email"] for r in data], ["free@example.com"])
-        both = self.c.get(f"{B}/residents/").json()["results"]
+        both = self.c.get(f"{B}/residents/?q=example.com").json()["results"]
         self.assertEqual(len(both), 2)
 
 
@@ -226,3 +226,59 @@ class MealHostelsTests(OpsBase):
         pbody = patch.json()
         self.assertEqual(pbody["meal_price"], "65.00")
         self.assertEqual(pbody["entries"][str(self.user.id)]["2026-12-02"], 2)
+
+
+class AdvanceAndExtraBillsTests(OpsBase):
+    def test_advance_covers_base_rent_only_and_charges_extra_bills_on_moveout_month(self):
+        from app.properties.models import Building, FlatType, Room, Seat, Unit
+
+        b = Building.objects.create(name="Adv Bldg", address="Dhaka")
+        h = Unit.objects.create(
+            building=b, unit_number="A-1", floor=1, flat_type=FlatType.HOSTEL
+        )
+        r = Room.objects.create(unit=h, room_number="1")
+        seat = Seat.objects.create(
+            room=r,
+            seat_number="1",
+            rent=Decimal("5000"),
+            extra_bills=[
+                {"name": "কারেন্ট বিল", "amount": "500.00"},
+                {"name": "পানি বিল", "amount": "200.00"},
+            ],
+        )
+
+        res = self.c.post(
+            f"{B}/tenancies/",
+            {
+                "resident": self.user.id,
+                "target": {"kind": "seat", "id": seat.id},
+                "start_date": "2027-01-01",
+                "advance_months": 1,
+            },
+            format="json",
+        )
+        self.assertEqual(res.status_code, 201, res.content)
+        tid = res.json()["id"]
+        self.assertEqual(res.json()["due_day"], 10)
+        self.assertEqual(res.json()["advance_months"], 1)
+        self.assertEqual(res.json()["advance_remaining"], 1)
+
+        # Normal month charge = base rent (5000) + extra bills (700) = 5700, due on 10th
+        self.c.post(f"{B}/charges/generate/", {"month": "2027-01"}, format="json")
+        c1 = self.c.get(f"{B}/charges/?tenancy={tid}&month=2027-01").json()["results"][0]
+        self.assertEqual(Decimal(c1["amount"]), Decimal("5700.00"))
+        self.assertEqual(c1["due_date"], "2027-01-10")
+
+        # Move-out month: apply advance -> base rent becomes 0, extra bills (700) still charged!
+        adv = self.c.post(
+            f"{B}/tenancies/{tid}/apply-advance/",
+            {"month": "2027-02"},
+            format="json",
+        )
+        self.assertEqual(adv.status_code, 200, adv.content)
+        self.assertEqual(adv.json()["advance_remaining"], 0)
+        c2 = self.c.get(f"{B}/charges/?tenancy={tid}&month=2027-02").json()["results"][0]
+        self.assertTrue(c2["advance_covered"])
+        self.assertEqual(Decimal(c2["base_rent"]), Decimal("0.00"))
+        self.assertEqual(Decimal(c2["extra_bills_amount"]), Decimal("700.00"))
+        self.assertEqual(Decimal(c2["amount"]), Decimal("700.00"))

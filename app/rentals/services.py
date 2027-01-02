@@ -105,6 +105,20 @@ def notices_for(user):
     )
 
 
+def _target_extra_bills(tenancy) -> tuple[list, Decimal]:
+    raw = getattr(tenancy.target, "extra_bills", None) or []
+    bills = []
+    total = ZERO
+    for item in raw:
+        name = str(item.get("name", "")).strip()
+        if not name:
+            continue
+        amt = Decimal(str(item.get("amount", "0")))
+        bills.append({"name": name, "amount": str(amt.quantize(Decimal("0.01")))})
+        total += amt
+    return bills, total
+
+
 def rent_summary(tenancy) -> dict:
     today = timezone.localdate()
     current = charges_with_paid(
@@ -119,9 +133,12 @@ def rent_summary(tenancy) -> dict:
         "percent_paid": 0,
         "next_due_date": due,
         "outstanding": outstanding(tenancy),
+        "due_day": tenancy.due_day,
+        "advance_months": tenancy.advance_months,
+        "advance_remaining": tenancy.advance_remaining,
     }
     if current:
-        pct = int(min(current.paid_amount / current.amount, 1) * 100)
+        pct = 100 if current.amount == 0 else int(min(current.paid_amount / current.amount, 1) * 100)
         summary.update(
             period=current.period,
             status=current.status,
@@ -141,21 +158,77 @@ def generate_charges(period: date) -> int:
     period = month_start(period)
     last_day = calendar.monthrange(period.year, period.month)[1]
     end = period.replace(day=last_day)
-    tenancies = Tenancy.objects.filter(
-        status=Tenancy.Status.ACTIVE, start_date__lte=end
-    ).filter(Q(end_date__isnull=True) | Q(end_date__gte=period))
+    tenancies = (
+        Tenancy.objects.filter(status=Tenancy.Status.ACTIVE, start_date__lte=end)
+        .filter(Q(end_date__isnull=True) | Q(end_date__gte=period))
+        .select_related("flat", "room", "seat")
+    )
     created = 0
     for tenancy in tenancies:
+        bills, extra_total = _target_extra_bills(tenancy)
+        base_rent = tenancy.monthly_rent
         _, was_created = RentCharge.objects.get_or_create(
             tenancy=tenancy,
             period=period,
             defaults={
-                "amount": tenancy.monthly_rent,
+                "amount": base_rent + extra_total,
+                "base_rent": base_rent,
+                "extra_bills_amount": extra_total,
+                "extra_bills_detail": bills,
                 "due_date": period.replace(day=min(tenancy.due_day, last_day)),
             },
         )
         created += was_created
     return created
+
+
+@transaction.atomic
+def apply_advance_for_month(tenancy: Tenancy, period: date) -> RentCharge:
+    """Use 1 month of advance rent for `period`: base rent becomes 0, extra bills remain due."""
+    period = month_start(period)
+    if tenancy.advance_remaining <= 0:
+        raise ValidationError("অ্যাডভান্স ভাড়ার কোনো মাস বাকি নেই।")
+    existing = RentCharge.objects.filter(tenancy=tenancy, period=period).first()
+    if existing and existing.advance_covered:
+        raise ValidationError("এই মাসের জন্য অ্যাডভান্স ইতিমধ্যেই সমন্বয় করা হয়েছে।")
+
+    last_day = calendar.monthrange(period.year, period.month)[1]
+    bills, extra_total = _target_extra_bills(tenancy)
+    due_date = period.replace(day=min(tenancy.due_day, last_day))
+    note = "অ্যাডভান্স থেকে মূল ভাড়া সমন্বয় (শুধু অতিরিক্ত বিল)"
+    if existing:
+        existing.base_rent = ZERO
+        existing.extra_bills_amount = extra_total
+        existing.extra_bills_detail = bills
+        existing.amount = extra_total
+        existing.advance_covered = True
+        existing.note = note
+        existing.save(
+            update_fields=[
+                "base_rent",
+                "extra_bills_amount",
+                "extra_bills_detail",
+                "amount",
+                "advance_covered",
+                "note",
+            ]
+        )
+        charge = existing
+    else:
+        charge = RentCharge.objects.create(
+            tenancy=tenancy,
+            period=period,
+            amount=extra_total,
+            base_rent=ZERO,
+            extra_bills_amount=extra_total,
+            extra_bills_detail=bills,
+            advance_covered=True,
+            due_date=due_date,
+            note=note,
+        )
+    tenancy.advance_remaining -= 1
+    tenancy.save(update_fields=["advance_remaining", "updated_at"])
+    return charge
 
 
 def dashboard(user, request=None) -> dict:
@@ -175,7 +248,13 @@ _TARGET_FIELD = {"SEAT": "seat", "ROOM": "room", "FULL_FLAT": "flat"}
 
 @transaction.atomic
 def create_tenancy(
-    resident, target, start_date=None, monthly_rent=None, security_deposit=0, due_day=5
+    resident,
+    target,
+    start_date=None,
+    monthly_rent=None,
+    security_deposit=0,
+    due_day=10,
+    advance_months=0,
 ):
     """Rent `target` to `resident`, safely against concurrent bookings.
 
@@ -190,6 +269,8 @@ def create_tenancy(
         start_date=start_date or timezone.localdate(),
         monthly_rent=monthly_rent or availability.rent_of(target),
         security_deposit=security_deposit,
+        advance_months=advance_months,
+        advance_remaining=advance_months,
         due_day=due_day,
         status=Tenancy.Status.ACTIVE,
         **{_TARGET_FIELD[availability.kind_of(target)]: target},

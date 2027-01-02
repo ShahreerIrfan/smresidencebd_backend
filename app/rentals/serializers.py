@@ -86,6 +86,9 @@ class RentSummarySerializer(serializers.Serializer):
     percent_paid = serializers.IntegerField()
     next_due_date = serializers.DateField()
     outstanding = serializers.DecimalField(max_digits=12, decimal_places=2)
+    due_day = serializers.IntegerField()
+    advance_months = serializers.IntegerField()
+    advance_remaining = serializers.IntegerField()
 
 
 class NoticeSerializer(serializers.ModelSerializer):
@@ -109,6 +112,10 @@ class RentChargeSerializer(serializers.ModelSerializer):
             "id",
             "period",
             "amount",
+            "base_rent",
+            "extra_bills_amount",
+            "extra_bills_detail",
+            "advance_covered",
             "paid_amount",
             "balance",
             "due_date",
