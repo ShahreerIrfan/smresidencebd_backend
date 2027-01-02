@@ -82,6 +82,12 @@ class RentSummarySerializer(serializers.Serializer):
     period = serializers.DateField(allow_null=True)
     status = serializers.CharField()
     amount = serializers.DecimalField(max_digits=10, decimal_places=2, allow_null=True)
+    base_rent = serializers.DecimalField(max_digits=10, decimal_places=2, allow_null=True)
+    extra_bills_amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, allow_null=True
+    )
+    extra_bills_detail = serializers.ListField(default=list)
+    advance_covered = serializers.BooleanField(default=False)
     paid = serializers.DecimalField(max_digits=12, decimal_places=2, allow_null=True)
     percent_paid = serializers.IntegerField()
     next_due_date = serializers.DateField()

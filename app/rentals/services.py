@@ -129,6 +129,10 @@ def rent_summary(tenancy) -> dict:
         "period": None,
         "status": "NO_CHARGE",
         "amount": None,
+        "base_rent": None,
+        "extra_bills_amount": None,
+        "extra_bills_detail": [],
+        "advance_covered": False,
         "paid": None,
         "percent_paid": 0,
         "next_due_date": due,
@@ -143,6 +147,10 @@ def rent_summary(tenancy) -> dict:
             period=current.period,
             status=current.status,
             amount=current.amount,
+            base_rent=current.base_rent,
+            extra_bills_amount=current.extra_bills_amount,
+            extra_bills_detail=current.extra_bills_detail,
+            advance_covered=current.advance_covered,
             paid=current.paid_amount,
             percent_paid=pct,
         )
@@ -232,7 +240,7 @@ def apply_advance_for_month(tenancy: Tenancy, period: date) -> RentCharge:
 
 
 def ensure_current_charge(tenancy: Tenancy) -> None:
-    """Create the current month's RentCharge for an active tenancy if missing."""
+    """Create or sync the current month's unpaid RentCharge for an active tenancy."""
     today = timezone.localdate()
     period = month_start(today)
     last_day = calendar.monthrange(period.year, period.month)[1]
@@ -241,9 +249,31 @@ def ensure_current_charge(tenancy: Tenancy) -> None:
         return
     if tenancy.end_date and tenancy.end_date < period:
         return
-    if RentCharge.objects.filter(tenancy=tenancy, period=period).exists():
-        return
     bills, extra_total = _target_extra_bills(tenancy)
+    existing = RentCharge.objects.filter(tenancy=tenancy, period=period).first()
+    if existing:
+        if existing.payments.filter(status=Payment.Status.CONFIRMED).exists():
+            return
+        base_rent = ZERO if existing.advance_covered else tenancy.monthly_rent
+        new_total = base_rent + extra_total
+        if (
+            existing.amount != new_total
+            or existing.extra_bills_amount != extra_total
+            or existing.extra_bills_detail != bills
+        ):
+            existing.base_rent = base_rent
+            existing.extra_bills_amount = extra_total
+            existing.extra_bills_detail = bills
+            existing.amount = new_total
+            existing.save(
+                update_fields=[
+                    "base_rent",
+                    "extra_bills_amount",
+                    "extra_bills_detail",
+                    "amount",
+                ]
+            )
+        return
     base_rent = tenancy.monthly_rent
     RentCharge.objects.get_or_create(
         tenancy=tenancy,
