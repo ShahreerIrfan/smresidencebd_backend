@@ -477,9 +477,31 @@ class MealSheetView(APIView):
 class PaymentViewSet(
     mixins.ListModelMixin, mixins.CreateModelMixin, OpsViewSet
 ):
-    queryset = Payment.objects.select_related("charge__tenancy__resident")
+    queryset = Payment.objects.select_related(
+        "charge__tenancy__resident",
+        "charge__tenancy__flat__building",
+        "charge__tenancy__room__unit__building",
+        "charge__tenancy__seat__room__unit__building",
+    )
     serializer_class = PaymentSerializer
     filter_params = {"status": "status", "charge": "charge_id"}
+
+    def filter_queryset(self, queryset):
+        queryset = super().filter_queryset(queryset)
+        if self.request.query_params.get("source") == "customer":
+            queryset = queryset.filter(recorded_by=F("charge__tenancy__resident"))
+        return queryset
+
+    @action(detail=False)
+    def summary(self, request):
+        """Count and total per status, honouring ?source=. Ignores ?status=."""
+        queryset = self.get_queryset()
+        if request.query_params.get("source") == "customer":
+            queryset = queryset.filter(recorded_by=F("charge__tenancy__resident"))
+        data = {value: {"count": 0, "total": "0.00"} for value in Payment.Status.values}
+        for row in queryset.order_by().values("status").annotate(n=Count("id"), total=Sum("amount")):
+            data[row["status"]] = {"count": row["n"], "total": f"{row['total']:.2f}"}
+        return Response(data)
 
     def perform_create(self, serializer):
         # Admin-recorded payments are confirmed straight away.

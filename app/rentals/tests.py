@@ -404,3 +404,17 @@ class CustomerMealTests(TestCase):
         self.assertEqual(conf.status_code, 200)
         self.assertEqual(conf.json()["status"], "CONFIRMED")
         self.assertEqual(Decimal(c.get("/api/v1/me/dashboard/").json()["rent"]["outstanding"]), Decimal("0.00"))
+
+        # Admin list with source=customer hides payments the admin recorded
+        Payment.objects.create(charge_id=charge_id, amount=Decimal("100"), method="CASH", recorded_by=adm)
+        listed = a.get("/api/v1/admin/payments/?source=customer").json()
+        self.assertEqual({row["id"] for row in listed["results"]}, {pid, pid2})
+        self.assertTrue(listed["results"][0]["target"])
+        pending = a.get("/api/v1/admin/payments/?source=customer&status=PENDING").json()
+        self.assertEqual(pending["count"], 0)
+
+        summary = a.get("/api/v1/admin/payments/summary/?source=customer").json()
+        self.assertEqual(summary["CONFIRMED"], {"count": 1, "total": "4000.00"})
+        self.assertEqual(summary["REJECTED"], {"count": 1, "total": "4000.00"})
+        self.assertEqual(summary["PENDING"], {"count": 0, "total": "0.00"})
+        self.assertEqual(c.get("/api/v1/admin/payments/summary/").status_code, 403)
