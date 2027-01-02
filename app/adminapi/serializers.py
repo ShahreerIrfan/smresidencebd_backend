@@ -161,7 +161,7 @@ class QuickFlatSerializer(serializers.Serializer):
     unit_number = serializers.CharField(max_length=100)
     hostel_name = serializers.CharField(max_length=120, required=False, allow_blank=True, default="")
     description = serializers.CharField(required=False, allow_blank=True, default="")
-    flat_type = serializers.ChoiceField(choices=FlatType.choices, default=FlatType.ROOMS)
+    flat_type = serializers.ChoiceField(choices=FlatType.choices, default=FlatType.HOSTEL)
     whole_rent = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
     )
@@ -186,8 +186,6 @@ class QuickFlatSerializer(serializers.Serializer):
                 raise serializers.ValidationError({"rooms": "A whole flat has no rooms."})
             if attrs.get("whole_rent") is None:
                 raise serializers.ValidationError({"whole_rent": "Give the flat rent."})
-        if attrs["flat_type"] == FlatType.ROOMS and any(r.get("seats") for r in attrs.get("rooms", [])):
-            raise serializers.ValidationError({"rooms": "Room-based flats have no seats."})
         numbers = [r["room_number"] for r in attrs.get("rooms", [])]
         if len(numbers) != len(set(numbers)):
             raise serializers.ValidationError({"rooms": "Room numbers must be different."})

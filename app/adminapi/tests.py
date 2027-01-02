@@ -138,14 +138,13 @@ class QuickCreateTests(AdminApiTestBase):
         self.assertEqual(
             self.c.post(url, {**whole, "whole_rent": "9000"}, format="json").status_code, 201
         )
-        rooms = {"building": self.b.id, "unit_number": "R1", "flat_type": "ROOMS",
-                 "rooms": [{"room_number": "1", "whole_rent": "6000",
-                            "seats": [{"seat_number": "A", "rent": "3000"}]}]}
-        self.assertEqual(self.c.post(url, rooms, format="json").status_code, 400)  # seats
-        rooms["rooms"][0].pop("seats")
+        rooms = {"building": self.b.id, "unit_number": "H1", "flat_type": "HOSTEL", "rooms": [{"room_number": "1", "seats": [{"seat_number": "A", "rent": "3000"}]}]}
+        self.assertEqual(self.c.post(url, {"building": self.b.id, "unit_number": "R1", "flat_type": "ROOMS"}, format="json").status_code, 400)
+        # HOSTEL with seats succeeds
         self.assertEqual(self.c.post(url, rooms, format="json").status_code, 201)
+        # verify HOSTEL and WHOLE
         self.assertEqual(
-            sorted(Unit.objects.values_list("flat_type", flat=True)), ["ROOMS", "WHOLE"]
+            sorted(Unit.objects.values_list("flat_type", flat=True)), ["HOSTEL", "WHOLE"]
         )
 
     def test_atomic_on_failure(self):

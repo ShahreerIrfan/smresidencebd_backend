@@ -269,7 +269,7 @@ class CustomerMealTests(TestCase):
         r1 = Room.objects.create(unit=hostel, room_number="1")
         s1 = Seat.objects.create(room=r1, seat_number="1", rent=Decimal("4500"))
         r_flat = Unit.objects.create(
-            building=b, unit_number="R1", floor=2, flat_type=FlatType.ROOMS
+            building=b, unit_number="R1", floor=2, flat_type=FlatType.WHOLE, whole_rent=Decimal("18000")
         )
         r2 = Room.objects.create(unit=r_flat, room_number="1", whole_rent=Decimal("9000"))
 

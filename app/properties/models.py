@@ -27,7 +27,6 @@ class Status(models.TextChoices):
 
 class FlatType(models.TextChoices):
     HOSTEL = "HOSTEL", "Hostel (rented seat by seat)"
-    ROOMS = "ROOMS", "Rooms (rented room by room)"
     WHOLE = "WHOLE", "Whole flat"
 
 
@@ -95,7 +94,7 @@ class Unit(models.Model):
     hostel_name = models.CharField(max_length=120, blank=True, default="")
     description = models.TextField(blank=True)
     flat_type = models.CharField(
-        max_length=6, choices=FlatType.choices, default=FlatType.ROOMS
+        max_length=6, choices=FlatType.choices, default=FlatType.HOSTEL
     )
     size_sqft = models.PositiveIntegerField(null=True, blank=True)
     bedrooms = models.PositiveSmallIntegerField(default=0)
