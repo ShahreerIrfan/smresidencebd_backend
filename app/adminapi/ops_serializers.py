@@ -243,11 +243,12 @@ class PaymentSerializer(serializers.ModelSerializer):
     resident = serializers.SerializerMethodField()
     period = serializers.DateField(source="charge.period", read_only=True)
     target = serializers.SerializerMethodField()
+    bill = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
         fields = [
-            "id", "charge", "resident", "target", "period", "amount", "method", "transaction_id",
+            "id", "charge", "resident", "target", "bill", "period", "amount", "method", "transaction_id",
             "paid_at", "status", "note",
         ]
         read_only_fields = ["status"]
@@ -257,6 +258,16 @@ class PaymentSerializer(serializers.ModelSerializer):
 
     def get_target(self, obj):
         return str(obj.charge.tenancy.target)
+
+    def get_bill(self, obj):
+        charge = obj.charge
+        return {
+            "amount": f"{charge.amount:.2f}",
+            "extra_bills_amount": f"{charge.extra_bills_amount:.2f}",
+            "extra_bills_detail": charge.extra_bills_detail,
+            "advance_covered": charge.advance_covered,
+            "balance": f"{charge.balance:.2f}",
+        }
 
 
 class NoticeSerializer(serializers.ModelSerializer):
