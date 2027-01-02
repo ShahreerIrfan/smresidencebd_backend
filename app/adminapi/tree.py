@@ -58,6 +58,7 @@ def building_tree(building):
                 )
                 seat_nodes.append({
                     "id": seat.pk, "seat_number": seat.seat_number, "rent": seat.rent,
+                    "extra_bills": seat.extra_bills,
                     "size_sqft": seat.size_sqft, "attached_bath": seat.attached_bath,
                     "balcony": seat.balcony, "ac": seat.ac, "furnishing": seat.furnishing,
                     "status": seat.status, "notes": seat.notes,
@@ -83,6 +84,7 @@ def building_tree(building):
         nodes.append({
             "id": flat.pk, "block": flat.block, "floor": flat.floor,
             "unit_number": flat.unit_number, "hostel_name": flat.hostel_name, "description": flat.description, "flat_type": flat.flat_type, "whole_rent": flat.whole_rent,
+            "extra_bills": flat.extra_bills,
             "status": flat.status, "size_sqft": flat.size_sqft, "bedrooms": flat.bedrooms,
             "bathrooms": flat.bathrooms, "balconies": flat.balconies,
             "furnishing": flat.furnishing, "occupant": _occupant(flat_t),

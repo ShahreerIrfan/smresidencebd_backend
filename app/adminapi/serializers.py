@@ -1,4 +1,4 @@
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.db import transaction
 from rest_framework import serializers
@@ -6,6 +6,28 @@ from rest_framework import serializers
 from app.properties.models import Amenity, Building, FlatType, Furnishing, Photo, Room, Seat, Unit
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
+
+
+def clean_extra_bills(value):
+    if value is None:
+        return []
+    if not isinstance(value, list):
+        raise serializers.ValidationError("Additional bills must be a list.")
+    cleaned = []
+    for item in value:
+        if not isinstance(item, dict):
+            raise serializers.ValidationError("Each bill must have a name and amount.")
+        name = str(item.get("name", "")).strip()
+        if not name:
+            raise serializers.ValidationError("Bill name is required.")
+        try:
+            amount = Decimal(str(item.get("amount", "")))
+            if amount < 0:
+                raise ValueError
+        except (InvalidOperation, ValueError):
+            raise serializers.ValidationError(f"Invalid amount for {name}.")
+        cleaned.append({"name": name[:80], "amount": str(amount.quantize(Decimal("0.01")))})
+    return cleaned
 
 
 class AmenitySerializer(serializers.ModelSerializer):
@@ -53,6 +75,9 @@ class BuildingSerializer(_WithAmenities):
     def get_seat_count(self, obj):
         return self._count(obj, "n_seats", "_seats")
 
+    def validate_extra_bills(self, value):
+        return clean_extra_bills(value)
+
     def validate(self, attrs):
         lat = attrs.get("map_lat", getattr(self.instance, "map_lat", None))
         lng = attrs.get("map_lng", getattr(self.instance, "map_lng", None))
@@ -68,11 +93,14 @@ class FlatSerializer(_WithAmenities):
         model = Unit
         fields = [
             "id", "building", "block", "floor", "unit_number", "hostel_name", "description", "flat_type", "size_sqft", "bedrooms",
-            "bathrooms", "balconies", "furnishing", "whole_rent", "status", "amenities",
+            "bathrooms", "balconies", "furnishing", "whole_rent", "extra_bills", "status", "amenities",
         ]
         # `block` is optional; spelled out because the (building, block, number)
         # uniqueness rule would otherwise make DRF require it.
         extra_kwargs = {"block": {"required": False, "default": ""}}
+
+    def validate_extra_bills(self, value):
+        return clean_extra_bills(value)
 
 
 class RoomSerializer(_WithAmenities):
@@ -88,9 +116,12 @@ class SeatSerializer(serializers.ModelSerializer):
     class Meta:
         model = Seat
         fields = [
-            "id", "room", "seat_number", "rent", "size_sqft", "attached_bath",
+            "id", "room", "seat_number", "rent", "extra_bills", "size_sqft", "attached_bath",
             "balcony", "ac", "furnishing", "status", "notes",
         ]
+
+    def validate_extra_bills(self, value):
+        return clean_extra_bills(value)
 
 
 class PhotoSerializer(serializers.ModelSerializer):
@@ -102,6 +133,9 @@ class PhotoSerializer(serializers.ModelSerializer):
         if value.size > MAX_PHOTO_BYTES:
             raise serializers.ValidationError("Photo must be 5 MB or smaller.")
         return value
+
+    def validate_extra_bills(self, value):
+        return clean_extra_bills(value)
 
     def validate(self, attrs):
         owners = [attrs.get(k) for k in ("building", "unit", "room")]
@@ -145,6 +179,7 @@ class QuickRoomSerializer(serializers.Serializer):
     whole_rent = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
     )
+    extra_bills = serializers.ListField(required=False, default=list)
     seats = QuickSeatSerializer(many=True, required=False)
 
     def validate_seats(self, seats):
@@ -165,6 +200,7 @@ class QuickFlatSerializer(serializers.Serializer):
     whole_rent = serializers.DecimalField(
         max_digits=10, decimal_places=2, min_value=Decimal("0.01"), required=False, allow_null=True
     )
+    extra_bills = serializers.ListField(required=False, default=list)
     size_sqft = serializers.IntegerField(min_value=1, required=False, allow_null=True)
     bedrooms = serializers.IntegerField(min_value=0, required=False, default=0)
     bathrooms = serializers.IntegerField(min_value=0, required=False, default=0)
@@ -173,6 +209,9 @@ class QuickFlatSerializer(serializers.Serializer):
         choices=Furnishing.choices, required=False, default=Furnishing.NONE
     )
     rooms = QuickRoomSerializer(many=True, required=False)
+
+    def validate_extra_bills(self, value):
+        return clean_extra_bills(value)
 
     def validate(self, attrs):
         if Unit.objects.filter(
@@ -197,7 +236,7 @@ class QuickFlatSerializer(serializers.Serializer):
             building=data["building"], block=data["block"], floor=data["floor"],
             unit_number=data["unit_number"], hostel_name=data.get("hostel_name", ""),
             description=data["description"],
-            whole_rent=data.get("whole_rent"), flat_type=data["flat_type"],
+            whole_rent=data.get("whole_rent"), extra_bills=data.get("extra_bills", []), flat_type=data["flat_type"],
             size_sqft=data.get("size_sqft"), bedrooms=data.get("bedrooms", 0),
             bathrooms=data.get("bathrooms", 0), balconies=data.get("balconies", 0),
             furnishing=data.get("furnishing", Furnishing.NONE),

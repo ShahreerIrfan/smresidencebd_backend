@@ -110,6 +110,7 @@ class Unit(models.Model):
         help_text="Monthly rent for the whole flat. Leave empty if it is not rented as a whole.",
         **MONEY,
     )
+    extra_bills = models.JSONField(default=list, blank=True)
     status = models.CharField(
         max_length=12, choices=Status.choices, default=Status.AVAILABLE
     )
@@ -178,6 +179,7 @@ class Seat(models.Model):
     rent = models.DecimalField(
         validators=[MinValueValidator(Decimal("0.01"))], **MONEY
     )
+    extra_bills = models.JSONField(default=list, blank=True)
     size_sqft = models.PositiveIntegerField(null=True, blank=True)
     attached_bath = models.BooleanField(default=False)
     balcony = models.BooleanField(default=False)

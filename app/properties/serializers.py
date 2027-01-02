@@ -1,7 +1,7 @@
 """Public representation of something that can be rented (a flat, room or seat)."""
 
 from . import availability
-from .models import Room, Seat
+from .models import Room, Seat, Unit
 
 SLUG = {"SEAT": "seat", "ROOM": "room", "FULL_FLAT": "flat"}
 
@@ -70,6 +70,7 @@ def offer(target, request=None, detail=False, available=None):
         "room_number": room.room_number if room else None,
         "seat_number": target.seat_number if is_seat else None,
         "rent": str(availability.rent_of(target)),
+        "extra_bills": target.extra_bills if isinstance(target, (Seat, Unit)) else [],
         "cover_image": photos[0] if photos else None,
         "available": is_avail,
         "size_sqft": (
