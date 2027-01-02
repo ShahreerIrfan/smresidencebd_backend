@@ -447,3 +447,23 @@ class CustomerMealTests(TestCase):
         self.assertEqual(paid.json()["status"], "CONFIRMED")
         self.assertTrue(paid.json()["by_admin"])
         self.assertEqual(c.get(f"/api/v1/admin/residents/{cust.pk}/dues/").status_code, 403)
+
+        # List filters, applied to both the list and the summary
+        def ids(query):
+            return {row["id"] for row in a.get(f"/api/v1/admin/payments/?{query}").json()["results"]}
+
+        office_id = paid.json()["id"]
+        everything = ids("")
+        self.assertIn(office_id, ids("source=office"))
+        self.assertNotIn(pid, ids("source=office"))
+        self.assertEqual(ids("method=BKASH"), {pid})
+        self.assertEqual(ids("q=TXN123"), {pid})
+        self.assertEqual(ids("q=Pay C"), everything)
+        self.assertEqual(ids("q=nobody"), set())
+        month = timezone.localdate().strftime("%Y-%m")
+        today = timezone.localdate().isoformat()
+        self.assertEqual(ids(f"month={month}&from={today}&to={today}"), everything)
+        self.assertEqual(ids("month=2000-01"), set())
+        self.assertEqual(ids("from=bad"), set())
+        only = a.get("/api/v1/admin/payments/summary/?method=BKASH").json()
+        self.assertEqual(sum(row["count"] for row in only.values()), 1)

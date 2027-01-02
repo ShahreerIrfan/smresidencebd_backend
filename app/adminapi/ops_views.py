@@ -514,17 +514,38 @@ class PaymentViewSet(
     filter_params = {"status": "status", "charge": "charge_id"}
 
     def filter_queryset(self, queryset):
-        queryset = super().filter_queryset(queryset)
-        if self.request.query_params.get("source") == "customer":
-            queryset = queryset.filter(recorded_by=F("charge__tenancy__resident"))
+        return self._narrow(super().filter_queryset(queryset))
+
+    def _narrow(self, queryset):
+        """The list filters other than status, shared by the list and its summary."""
+        params = self.request.query_params
+        if q := params.get("q", "").strip():
+            queryset = queryset.filter(
+                people_filter("charge__tenancy__resident__", q) | Q(transaction_id__icontains=q)
+            )
+        if method := params.get("method"):
+            queryset = queryset.filter(method=method)
+        own = Q(recorded_by=F("charge__tenancy__resident"))
+        if params.get("source") == "customer":
+            queryset = queryset.filter(own)
+        elif params.get("source") == "office":
+            queryset = queryset.filter(Q(recorded_by__isnull=True) | ~own)
+        for name, lookup, suffix in (
+            ("month", "charge__period", "-01"),
+            ("from", "paid_at__date__gte", ""),
+            ("to", "paid_at__date__lte", ""),
+        ):
+            if value := params.get(name):
+                try:
+                    queryset = queryset.filter(**{lookup: date.fromisoformat(value + suffix)})
+                except ValueError:
+                    return queryset.none()
         return queryset
 
     @action(detail=False)
     def summary(self, request):
-        """Count and total per status, honouring ?source=. Ignores ?status=."""
-        queryset = self.get_queryset()
-        if request.query_params.get("source") == "customer":
-            queryset = queryset.filter(recorded_by=F("charge__tenancy__resident"))
+        """Count and total per status, honouring every list filter except status."""
+        queryset = self._narrow(self.get_queryset())
         data = {value: {"count": 0, "total": "0.00"} for value in Payment.Status.values}
         for row in queryset.order_by().values("status").annotate(n=Count("id"), total=Sum("amount")):
             data[row["status"]] = {"count": row["n"], "total": f"{row['total']:.2f}"}
