@@ -11,7 +11,7 @@ from app.properties import availability
 from app.properties.models import Amenity, Building, Photo, Room, Seat, Unit
 from app.rentals.models import RentalApplication, Tenancy
 
-from .finance import month_finance
+from .finance import dues_by_tenancy, money, month_finance
 from .permissions import IsAdminRole
 from .serializers import (
     AmenitySerializer,
@@ -105,22 +105,24 @@ class PhotoViewSet(AdminViewSet):
 
 
 class OccupancyView(APIView):
-    """Every building with its flats, rooms and seats, and who is in each."""
+    """Every building with its flats, rooms and seats, who is in each and what they owe."""
 
     permission_classes = [IsAdminRole]
 
     def get(self, request):
-        return Response(
-            [
-                {
-                    "id": b.pk,
-                    "name": b.name,
-                    "is_active": b.is_active,
-                    "flats": building_tree(b)["flats"],
-                }
-                for b in Building.objects.order_by("name")
-            ]
-        )
+        dues = dues_by_tenancy()
+        buildings = []
+        for b in Building.objects.order_by("name"):
+            flats = building_tree(b)["flats"]
+            rooms = [room for flat in flats for room in flat["rooms"]]
+            seats = [seat for room in rooms for seat in room["seats"]]
+            for node in [*flats, *rooms, *seats]:
+                if occupant := node["occupant"]:
+                    occupant["due"] = money(dues.get(occupant["tenancy_id"], 0))
+            buildings.append(
+                {"id": b.pk, "name": b.name, "is_active": b.is_active, "flats": flats}
+            )
+        return Response(buildings)
 
 
 class OverviewView(APIView):

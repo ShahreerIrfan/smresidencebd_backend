@@ -223,6 +223,10 @@ class OverviewTests(AdminApiTestBase):
         seats = data[0]["flats"][0]["rooms"][0]["seats"]
         self.assertEqual(data[0]["name"], "B")
         self.assertEqual([bool(x["occupant"]) for x in seats], [True, False])
+        self.assertEqual(seats[0]["occupant"]["due"], "4000.00")
+        Payment.objects.create(charge=RentCharge.objects.get(), amount=Decimal("4000"), method="CASH")
+        data = self.c.get(BASE + "/occupancy/").json()
+        self.assertEqual(data[0]["flats"][0]["rooms"][0]["seats"][0]["occupant"]["due"], "0.00")
         self.assertEqual(APIClient().get(BASE + "/occupancy/").status_code, 401)
 
     def test_month_finance(self):

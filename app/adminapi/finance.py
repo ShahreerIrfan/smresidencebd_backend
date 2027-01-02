@@ -7,7 +7,7 @@ from django.utils import timezone
 
 from app.properties import availability
 from app.rentals import services
-from app.rentals.models import Payment, RentCharge
+from app.rentals.models import Payment, RentCharge, Tenancy
 
 from .ops_serializers import location_parts
 
@@ -88,3 +88,20 @@ def month_finance():
         },
         "top_dues": [{**r, "due": money(r["due"])} for r in top[:6]],
     }
+
+
+def dues_by_tenancy():
+    """Unpaid amount of each active tenancy, up to and including this month."""
+    period = services.month_start(timezone.localdate())
+    services.generate_charges(period)
+    charges = services.charges_with_paid(
+        RentCharge.objects.filter(
+            tenancy__status=Tenancy.Status.ACTIVE, period__lte=period
+        )
+    )
+    dues = {}
+    for charge in charges:
+        due = charge.amount - charge.paid_total
+        if due > 0:
+            dues[charge.tenancy_id] = dues.get(charge.tenancy_id, ZERO) + due
+    return dues
