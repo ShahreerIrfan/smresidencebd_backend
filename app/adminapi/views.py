@@ -104,6 +104,25 @@ class PhotoViewSet(AdminViewSet):
     filter_params = {"building": "building_id", "flat": "unit_id", "room": "room_id"}
 
 
+class OccupancyView(APIView):
+    """Every building with its flats, rooms and seats, and who is in each."""
+
+    permission_classes = [IsAdminRole]
+
+    def get(self, request):
+        return Response(
+            [
+                {
+                    "id": b.pk,
+                    "name": b.name,
+                    "is_active": b.is_active,
+                    "flats": building_tree(b)["flats"],
+                }
+                for b in Building.objects.order_by("name")
+            ]
+        )
+
+
 class OverviewView(APIView):
     permission_classes = [IsAdminRole]
 

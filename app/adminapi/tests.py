@@ -212,6 +212,19 @@ class OverviewTests(AdminApiTestBase):
         self.assertEqual(data["available"], {"seat": 0, "room": 0, "flat": 0})
         self.assertEqual(data["pending_applications"], 1)
 
+    def test_occupancy_map(self):
+        b = Building.objects.create(name="B", address="a")
+        flat = Unit.objects.create(building=b, unit_number="1")
+        room = Room.objects.create(unit=flat, room_number="1")
+        taken = Seat.objects.create(room=room, seat_number="1", rent=Decimal("4000"))
+        Seat.objects.create(room=room, seat_number="2", rent=Decimal("4000"))
+        services.create_tenancy(make("x@example.com"), taken)
+        data = self.c.get(BASE + "/occupancy/").json()
+        seats = data[0]["flats"][0]["rooms"][0]["seats"]
+        self.assertEqual(data[0]["name"], "B")
+        self.assertEqual([bool(x["occupant"]) for x in seats], [True, False])
+        self.assertEqual(APIClient().get(BASE + "/occupancy/").status_code, 401)
+
     def test_month_finance(self):
         b = Building.objects.create(name="B", address="a")
         flat = Unit.objects.create(building=b, unit_number="1")
