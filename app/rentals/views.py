@@ -25,6 +25,7 @@ from .models import (
 from .pagination import DefaultPagination
 from .serializers import (
     NoticeSerializer,
+    PaymentCreateSerializer,
     PaymentSerializer,
     RentalApplicationSerializer,
     RentChargeSerializer,
@@ -88,15 +89,32 @@ class ChargeListView(ListAPIView):
         ).order_by("-period")
 
 
-class PaymentListView(ListAPIView):
+class PaymentListCreateView(ListCreateAPIView):
     permission_classes = [IsCustomer]
-    serializer_class = PaymentSerializer
     pagination_class = DefaultPagination
+
+    def get_serializer_class(self):
+        return PaymentCreateSerializer if self.request.method == "POST" else PaymentSerializer
 
     def get_queryset(self):
         return Payment.objects.select_related("charge").filter(
             charge__tenancy__resident=self.request.user
         )
+
+    def create(self, request, *args, **kwargs):
+        ser = PaymentCreateSerializer(data=request.data, context={"request": request})
+        ser.is_valid(raise_exception=True)
+        d = ser.validated_data
+        payment = Payment.objects.create(
+            charge=d["charge"],
+            amount=d["amount"],
+            method=d["method"],
+            transaction_id=d["transaction_id"],
+            note=d["note"].strip(),
+            status=Payment.Status.PENDING,
+            recorded_by=request.user,
+        )
+        return Response(PaymentSerializer(payment).data, status=status.HTTP_201_CREATED)
 
 
 class ServiceRequestListCreateView(ListCreateAPIView):

@@ -344,3 +344,63 @@ class CustomerMealTests(TestCase):
         self.assertIn(rent["status"], ("UNPAID", "OVERDUE"))
         self.assertEqual(Decimal(rent["amount"]), Decimal("4700.00"))
         self.assertEqual(Decimal(rent["outstanding"]), Decimal("4700.00"))
+
+    def test_customer_payment_submission_and_admin_approve_or_decline(self):
+        from django.contrib.auth import get_user_model
+        from app.properties.models import Building, FlatType, Room, Seat, Unit
+        from app.rentals.models import Tenancy
+
+        User = get_user_model()
+        cust = User.objects.create_user(email="payc@example.com", password="pass12345", full_name="Pay C")
+        adm = User.objects.create_user(
+            email="paya@example.com", password="pass12345", full_name="Pay A", role="ADMIN"
+        )
+        b = Building.objects.create(name="Pay Bldg", address="Dhaka")
+        h = Unit.objects.create(building=b, unit_number="P1", floor=1, flat_type=FlatType.HOSTEL)
+        r = Room.objects.create(unit=h, room_number="1")
+        s = Seat.objects.create(room=r, seat_number="1", rent=Decimal("4000"))
+        Tenancy.objects.create(resident=cust, seat=s, start_date=timezone.localdate(), monthly_rent=Decimal("4000"))
+
+        c = APIClient()
+        c.force_authenticate(cust)
+        charge_id = c.get("/api/v1/me/charges/").json()["results"][0]["id"]
+
+        # bKash requires transaction_id
+        bad = c.post(
+            "/api/v1/me/payments/",
+            {"charge": charge_id, "amount": "4000", "method": "BKASH"},
+            format="json",
+        )
+        self.assertEqual(bad.status_code, 400)
+
+        # Valid bKash creates PENDING payment; outstanding stays 4000
+        ok = c.post(
+            "/api/v1/me/payments/",
+            {"charge": charge_id, "amount": "4000", "method": "BKASH", "transaction_id": "TXN123"},
+            format="json",
+        )
+        self.assertEqual(ok.status_code, 201, ok.content)
+        self.assertEqual(ok.json()["status"], "PENDING")
+        pid = ok.json()["id"]
+        self.assertEqual(Decimal(c.get("/api/v1/me/dashboard/").json()["rent"]["outstanding"]), Decimal("4000.00"))
+
+        # Admin declines -> still due
+        a = APIClient()
+        a.force_authenticate(adm)
+        rej = a.post(f"/api/v1/admin/payments/{pid}/reject/")
+        self.assertEqual(rej.status_code, 200)
+        self.assertEqual(rej.json()["status"], "REJECTED")
+        self.assertEqual(Decimal(c.get("/api/v1/me/dashboard/").json()["rent"]["outstanding"]), Decimal("4000.00"))
+
+        # Customer submits again, admin confirms -> due becomes 0
+        ok2 = c.post(
+            "/api/v1/me/payments/",
+            {"charge": charge_id, "amount": "4000", "method": "OTHER", "note": "Rocket"},
+            format="json",
+        )
+        self.assertEqual(ok2.status_code, 201)
+        pid2 = ok2.json()["id"]
+        conf = a.post(f"/api/v1/admin/payments/{pid2}/confirm/")
+        self.assertEqual(conf.status_code, 200)
+        self.assertEqual(conf.json()["status"], "CONFIRMED")
+        self.assertEqual(Decimal(c.get("/api/v1/me/dashboard/").json()["rent"]["outstanding"]), Decimal("0.00"))

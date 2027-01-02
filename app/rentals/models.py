@@ -177,6 +177,7 @@ class Payment(models.Model):
         BKASH = "BKASH", "bKash"
         NAGAD = "NAGAD", "Nagad"
         BANK = "BANK", "Bank transfer"
+        OTHER = "OTHER", "Others"
 
     class Status(models.TextChoices):
         PENDING = "PENDING", "Pending"

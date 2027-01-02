@@ -1,3 +1,5 @@
+from decimal import Decimal
+
 from rest_framework import serializers
 
 from app.properties import availability
@@ -143,6 +145,42 @@ class PaymentSerializer(serializers.ModelSerializer):
             "paid_at",
             "status",
         ]
+
+
+class PaymentCreateSerializer(serializers.Serializer):
+    charge = serializers.PrimaryKeyRelatedField(queryset=RentCharge.objects.all())
+    amount = serializers.DecimalField(
+        max_digits=10, decimal_places=2, min_value=Decimal("0.01")
+    )
+    method = serializers.ChoiceField(choices=Payment.Method.choices)
+    transaction_id = serializers.CharField(
+        max_length=100, required=False, allow_blank=True, default=""
+    )
+    note = serializers.CharField(
+        max_length=255, required=False, allow_blank=True, default=""
+    )
+
+    def validate_charge(self, charge):
+        user = self.context["request"].user
+        if charge.tenancy.resident_id != user.pk:
+            raise serializers.ValidationError("You can only pay your own bills.")
+        if charge.balance <= 0:
+            raise serializers.ValidationError("এই বিলের কোনো বকেয়া নেই।")
+        return charge
+
+    def validate(self, attrs):
+        method = attrs["method"]
+        txn = (attrs.get("transaction_id") or "").strip()
+        if method in (Payment.Method.BKASH, Payment.Method.NAGAD) and not txn:
+            raise serializers.ValidationError(
+                {"transaction_id": "বিকাশ বা নগদ পেমেন্টের জন্য ট্রানজেকশন আইডি দিন।"}
+            )
+        if attrs["amount"] > attrs["charge"].balance:
+            raise serializers.ValidationError(
+                {"amount": "বকেয়া পরিমাণের চেয়ে বেশি টাকা দেওয়া যাবে না।"}
+            )
+        attrs["transaction_id"] = txn
+        return attrs
 
 
 class ServiceRequestSerializer(serializers.ModelSerializer):

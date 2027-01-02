@@ -8,7 +8,7 @@ urlpatterns = [
     path("dashboard/", views.DashboardView.as_view(), name="dashboard"),
     path("tenancy/", views.TenancyView.as_view(), name="tenancy"),
     path("charges/", views.ChargeListView.as_view(), name="charges"),
-    path("payments/", views.PaymentListView.as_view(), name="payments"),
+    path("payments/", views.PaymentListCreateView.as_view(), name="payments"),
     path(
         "service-requests/",
         views.ServiceRequestListCreateView.as_view(),
