@@ -31,6 +31,19 @@ def person(user):
     }
 
 
+def location_parts(target):
+    """Building, flat, room, seat: as deep as the rented target goes."""
+    flat = availability.flat_of(target)
+    kind = availability.kind_of(target)
+    block = f"ব্লক {flat.block}, " if flat.block else ""
+    parts = [flat.building.name, f"{block}ফ্ল্যাট {flat.unit_number}"]
+    if kind == "SEAT":
+        parts += [f"রুম {target.room.room_number}", f"সিট {target.seat_number}"]
+    elif kind == "ROOM":
+        parts.append(f"রুম {target.room_number}")
+    return parts
+
+
 def target_ref(target):
     if target is None:
         return None
@@ -262,17 +275,7 @@ class PaymentSerializer(serializers.ModelSerializer):
         return str(obj.charge.tenancy.target)
 
     def get_location(self, obj):
-        """Building, flat, room, seat: as deep as the rented target goes."""
-        target = obj.charge.tenancy.target
-        flat = availability.flat_of(target)
-        kind = availability.kind_of(target)
-        block = f"ব্লক {flat.block}, " if flat.block else ""
-        parts = [flat.building.name, f"{block}ফ্ল্যাট {flat.unit_number}"]
-        if kind == "SEAT":
-            parts += [f"রুম {target.room.room_number}", f"সিট {target.seat_number}"]
-        elif kind == "ROOM":
-            parts.append(f"রুম {target.room_number}")
-        return parts
+        return location_parts(obj.charge.tenancy.target)
 
     def get_by_admin(self, obj):
         return obj.recorded_by_id != obj.charge.tenancy.resident_id

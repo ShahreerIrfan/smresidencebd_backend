@@ -11,6 +11,7 @@ from app.properties import availability
 from app.properties.models import Amenity, Building, Photo, Room, Seat, Unit
 from app.rentals.models import RentalApplication, Tenancy
 
+from .finance import month_finance
 from .permissions import IsAdminRole
 from .serializers import (
     AmenitySerializer,
@@ -131,6 +132,7 @@ class OverviewView(APIView):
                 "flat": availability.available_flats().count(),
             },
             "monthly_income": income,
+            "finance": month_finance(),
             "pending_applications": open_apps.count(),
             "recent_applications": [
                 {

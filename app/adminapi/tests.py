@@ -10,7 +10,7 @@ from rest_framework.test import APIClient
 
 from app.properties.models import Amenity, Building, Room, Seat, Unit
 from app.rentals import services
-from app.rentals.models import RentalApplication
+from app.rentals.models import Payment, RentalApplication, RentCharge
 
 User = get_user_model()
 BASE = "/api/v1/admin"
@@ -211,6 +211,31 @@ class OverviewTests(AdminApiTestBase):
         self.assertEqual(Decimal(str(data["monthly_income"])), Decimal("4000"))
         self.assertEqual(data["available"], {"seat": 0, "room": 0, "flat": 0})
         self.assertEqual(data["pending_applications"], 1)
+
+    def test_month_finance(self):
+        b = Building.objects.create(name="B", address="a")
+        flat = Unit.objects.create(building=b, unit_number="1")
+        room = Room.objects.create(unit=flat, room_number="1")
+        for i, email in enumerate(["x@example.com", "y@example.com"], 1):
+            seat = Seat.objects.create(room=room, seat_number=str(i), rent=Decimal("4000"))
+            services.create_tenancy(make(email), seat)
+        # Loading the dashboard bills every active tenancy, once
+        self.c.get(BASE + "/overview/")
+        self.assertEqual(RentCharge.objects.count(), 2)
+        first, second = RentCharge.objects.order_by("tenancy__seat__seat_number")
+        Payment.objects.create(charge=first, amount=first.amount, method="CASH")
+        Payment.objects.create(charge=second, amount=Decimal("1000"), method="BKASH", status="PENDING")
+
+        money = self.c.get(BASE + "/overview/").json()["finance"]
+        self.assertEqual(RentCharge.objects.count(), 2)
+        self.assertEqual(money["expected"], "8000.00")
+        self.assertEqual(money["collected"], "4000.00")
+        self.assertEqual(money["due"], "4000.00")
+        self.assertEqual(money["pending"], "1000.00")
+        self.assertEqual((money["bills"], money["paid_bills"], money["owing_count"]), (2, 1, 1))
+        self.assertEqual(money["by_kind"]["SEAT"], {"expected": "8000.00", "collected": "4000.00"})
+        self.assertEqual(money["top_dues"][0]["due"], "4000.00")
+        self.assertEqual(money["top_dues"][0]["location"][-1], "সিট 2")
 
     def test_approve_application_creates_tenancy(self):
         b = Building.objects.create(name="B", address="a")
