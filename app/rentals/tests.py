@@ -410,6 +410,7 @@ class CustomerMealTests(TestCase):
         listed = a.get("/api/v1/admin/payments/?source=customer").json()
         self.assertEqual({row["id"] for row in listed["results"]}, {pid, pid2})
         self.assertTrue(listed["results"][0]["target"])
+        self.assertEqual(listed["results"][0]["location"], ["Pay Bldg", "ফ্ল্যাট P1", "রুম 1", "সিট 1"])
         bill = listed["results"][0]["bill"]
         self.assertEqual(bill["amount"], "4000.00")
         self.assertEqual(bill["extra_bills_amount"], "0.00")

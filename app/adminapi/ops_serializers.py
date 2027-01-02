@@ -243,13 +243,14 @@ class PaymentSerializer(serializers.ModelSerializer):
     resident = serializers.SerializerMethodField()
     period = serializers.DateField(source="charge.period", read_only=True)
     target = serializers.SerializerMethodField()
+    location = serializers.SerializerMethodField()
     bill = serializers.SerializerMethodField()
     by_admin = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
         fields = [
-            "id", "charge", "resident", "target", "bill", "by_admin", "period", "amount", "method", "transaction_id",
+            "id", "charge", "resident", "target", "location", "bill", "by_admin", "period", "amount", "method", "transaction_id",
             "paid_at", "status", "note",
         ]
         read_only_fields = ["status"]
@@ -259,6 +260,19 @@ class PaymentSerializer(serializers.ModelSerializer):
 
     def get_target(self, obj):
         return str(obj.charge.tenancy.target)
+
+    def get_location(self, obj):
+        """Building, flat, room, seat: as deep as the rented target goes."""
+        target = obj.charge.tenancy.target
+        flat = availability.flat_of(target)
+        kind = availability.kind_of(target)
+        block = f"ব্লক {flat.block}, " if flat.block else ""
+        parts = [flat.building.name, f"{block}ফ্ল্যাট {flat.unit_number}"]
+        if kind == "SEAT":
+            parts += [f"রুম {target.room.room_number}", f"সিট {target.seat_number}"]
+        elif kind == "ROOM":
+            parts.append(f"রুম {target.room_number}")
+        return parts
 
     def get_by_admin(self, obj):
         return obj.recorded_by_id != obj.charge.tenancy.resident_id
