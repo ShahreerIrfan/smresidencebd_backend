@@ -422,3 +422,28 @@ class CustomerMealTests(TestCase):
         self.assertEqual(summary["REJECTED"], {"count": 1, "total": "4000.00"})
         self.assertEqual(summary["PENDING"], {"count": 0, "total": "0.00"})
         self.assertEqual(c.get("/api/v1/admin/payments/summary/").status_code, 403)
+
+        # Office payment: the admin looks up the customer's dues and records against them
+        Tenancy.objects.filter(resident=cust).update(monthly_rent=Decimal("4000"))
+        RentCharge.objects.filter(pk=charge_id).update(amount=Decimal("5000"))
+        dues = a.get(f"/api/v1/admin/residents/{cust.pk}/dues/").json()
+        self.assertEqual(dues["pending_amount"], "0.00")
+        self.assertEqual([row["id"] for row in dues["charges"]], [charge_id])
+        balance = Decimal(dues["charges"][0]["balance"])
+
+        over = a.post(
+            "/api/v1/admin/payments/",
+            {"charge": charge_id, "amount": str(balance + 1), "method": "CASH"},
+            format="json",
+        )
+        self.assertEqual(over.status_code, 400)
+
+        paid = a.post(
+            "/api/v1/admin/payments/",
+            {"charge": charge_id, "amount": str(balance), "method": "CASH"},
+            format="json",
+        )
+        self.assertEqual(paid.status_code, 201, paid.content)
+        self.assertEqual(paid.json()["status"], "CONFIRMED")
+        self.assertTrue(paid.json()["by_admin"])
+        self.assertEqual(c.get(f"/api/v1/admin/residents/{cust.pk}/dues/").status_code, 403)

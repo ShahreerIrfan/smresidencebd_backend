@@ -244,11 +244,12 @@ class PaymentSerializer(serializers.ModelSerializer):
     period = serializers.DateField(source="charge.period", read_only=True)
     target = serializers.SerializerMethodField()
     bill = serializers.SerializerMethodField()
+    by_admin = serializers.SerializerMethodField()
 
     class Meta:
         model = Payment
         fields = [
-            "id", "charge", "resident", "target", "bill", "period", "amount", "method", "transaction_id",
+            "id", "charge", "resident", "target", "bill", "by_admin", "period", "amount", "method", "transaction_id",
             "paid_at", "status", "note",
         ]
         read_only_fields = ["status"]
@@ -258,6 +259,16 @@ class PaymentSerializer(serializers.ModelSerializer):
 
     def get_target(self, obj):
         return str(obj.charge.tenancy.target)
+
+    def get_by_admin(self, obj):
+        return obj.recorded_by_id != obj.charge.tenancy.resident_id
+
+    def validate(self, attrs):
+        if attrs["amount"] > attrs["charge"].balance:
+            raise serializers.ValidationError(
+                {"amount": "বকেয়া পরিমাণের চেয়ে বেশি টাকা নেওয়া যাবে না।"}
+            )
+        return attrs
 
     def get_bill(self, obj):
         charge = obj.charge

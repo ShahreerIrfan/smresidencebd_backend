@@ -257,6 +257,33 @@ class ResidentViewSet(mixins.ListModelMixin, OpsViewSet):
             qs = qs.filter(has_active_tenancy=False)
         return qs
 
+    @action(detail=True)
+    def dues(self, request, pk=None):
+        """Unpaid bills of one customer, creating this month's bill if it is missing."""
+        resident = self.get_object()
+        tenancy = services.active_tenancy(resident)
+        if tenancy:
+            services.ensure_current_charge(tenancy)
+        charges = (
+            services.charges_with_paid(
+                RentCharge.objects.filter(tenancy__resident=resident).select_related(
+                    "tenancy__resident", "tenancy__flat", "tenancy__room", "tenancy__seat"
+                )
+            )
+            .filter(amount__gt=F("paid_total"))
+            .order_by("-period")
+        )
+        pending = Payment.objects.filter(
+            charge__tenancy__resident=resident, status=Payment.Status.PENDING
+        ).aggregate(total=Sum("amount"))["total"] or Decimal("0")
+        return Response(
+            {
+                "current_period": services.month_start(timezone.localdate()),
+                "pending_amount": f"{pending:.2f}",
+                "charges": ChargeSerializer(charges, many=True).data,
+            }
+        )
+
 
 class ChargeViewSet(mixins.ListModelMixin, OpsViewSet):
     serializer_class = ChargeSerializer
