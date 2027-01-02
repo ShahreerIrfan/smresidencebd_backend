@@ -4,6 +4,7 @@ from django.utils import timezone
 
 from . import services
 from .models import (
+    LedgerEntry,
     Notice,
     NoticeRead,
     Payment,
@@ -176,3 +177,9 @@ class RentalApplicationAdmin(admin.ModelAdmin):
             reviewed_at=timezone.now(),
         )
         self.message_user(request, f"{n} application(s) rejected.")
+
+
+@admin.register(LedgerEntry)
+class LedgerEntryAdmin(admin.ModelAdmin):
+    list_display = ("date", "kind", "category", "amount", "building", "note")
+    list_filter = ("kind", "category")

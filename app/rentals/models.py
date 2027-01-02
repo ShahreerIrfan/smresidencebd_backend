@@ -423,3 +423,46 @@ class MealEntry(models.Model):
 
     def __str__(self):
         return f"{self.resident} – {self.date}: {self.count}"
+
+
+class LedgerEntry(models.Model):
+    """Money in or out that is not a rent payment: expenses and other income."""
+
+    class Kind(models.TextChoices):
+        INCOME = "INCOME", "Income"
+        EXPENSE = "EXPENSE", "Expense"
+
+    CATEGORIES = {
+        Kind.INCOME: ("MEAL", "SERVICE_FEE", "OTHER"),
+        Kind.EXPENSE: (
+            "ELECTRICITY", "WATER", "GAS", "INTERNET", "SALARY", "MAINTENANCE",
+            "CLEANING", "BUILDING_RENT", "FOOD", "OTHER",
+        ),
+    }
+
+    kind = models.CharField(max_length=7, choices=Kind.choices)
+    category = models.CharField(max_length=20)
+    amount = models.DecimalField(validators=[MinValueValidator(Decimal("0.01"))], **MONEY)
+    date = models.DateField()
+    method = models.CharField(
+        max_length=10, choices=Payment.Method.choices, default=Payment.Method.CASH
+    )
+    building = models.ForeignKey(
+        "properties.Building",
+        on_delete=models.SET_NULL,
+        null=True,
+        blank=True,
+        related_name="ledger_entries",
+    )
+    note = models.CharField(max_length=255, blank=True)
+    recorded_by = models.ForeignKey(
+        User, on_delete=models.SET_NULL, null=True, blank=True, related_name="ledger_entries"
+    )
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ["-date", "-id"]
+        verbose_name_plural = "ledger entries"
+
+    def __str__(self):
+        return f"{self.get_kind_display()} {self.amount} ({self.date})"
